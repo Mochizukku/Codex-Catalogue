@@ -6400,6 +6400,78 @@ void main() {
       expect(fieldOpen.height, greaterThan(250));
     },
   );
+
+  testWidgets(
+    'Web LandingScreen and Dashboard display Mobile APK download controls and trigger download on tap',
+    (tester) async {
+      var downloadCalls = 0;
+
+      // 1. Native mode (codexIsWebProvider == false) hides download banners cleanly
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_dl_native'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(null)),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            codexIsWebProvider.overrideWithValue(false),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LandingScreen), findsOneWidget);
+      expect(find.text('⇩ Download the Mobile Version'), findsNothing);
+
+      // 2. Web mode (codexIsWebProvider == true) shows Landing & Dashboard APK download actions
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_dl_web'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(null)),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            codexIsWebProvider.overrideWithValue(true),
+            codexApkDownloaderProvider.overrideWithValue(() {
+              downloadCalls++;
+              return true;
+            }),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final landingBtn = find.text('⇩ Download the Mobile Version');
+      expect(landingBtn, findsOneWidget);
+      await tester.ensureVisible(landingBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(landingBtn);
+      await tester.pumpAndSettle();
+      expect(downloadCalls, 1);
+
+      // Enter Dashboard -> ArchiveHubPage shows CodexMobileDownloadCard
+      await tester.ensureVisible(find.text('Browse the Grand Archive'));
+      await tester.tap(find.text('Browse the Grand Archive'));
+      await tester.pumpAndSettle();
+
+      final dashboardCard = find.text('Mobile Version (Android APK)');
+      final dashboardBtn = find.text('⇩ Download Mobile Version');
+      await tester.ensureVisible(dashboardBtn);
+      await tester.pumpAndSettle();
+      expect(dashboardCard, findsOneWidget);
+      expect(dashboardBtn, findsOneWidget);
+
+      await tester.tap(dashboardBtn);
+      await tester.pumpAndSettle();
+      expect(downloadCalls, 2);
+    },
+  );
 }
 
 class _FakeCouncilFirestoreService implements FirestoreService {

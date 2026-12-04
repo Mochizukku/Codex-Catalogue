@@ -273,6 +273,17 @@ class _LandingScreenState extends ConsumerState<LandingScreen>
                                     ),
                                     const SizedBox(height: 8),
                                     _SignInTextOption(onTap: widget.onSignIn),
+                                    if (ref.watch(codexIsWebProvider)) ...[
+                                      const SizedBox(height: 12),
+                                      CodexIconPillButton(
+                                        label: '⇩ Download the Mobile Version',
+                                        onTap: () =>
+                                            launchCodexMobileApkDownload(
+                                              context,
+                                              ref,
+                                            ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                                 Padding(

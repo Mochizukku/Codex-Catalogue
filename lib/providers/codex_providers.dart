@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/platform/codex_app_download.dart';
 import '../core/theme/codex_tokens.dart';
 import '../models/app_user.dart';
 import '../models/artifact.dart';
@@ -16,6 +18,11 @@ import '../services/github_image_service.dart';
 import '../services/vault_local_service.dart';
 
 final firebaseReadyProvider = StateProvider<bool>((ref) => false);
+
+final codexIsWebProvider = Provider<bool>((ref) => kIsWeb);
+final codexApkDownloaderProvider = Provider<bool Function()>(
+  (ref) => triggerCodexApkDownload,
+);
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 final firestoreServiceProvider = Provider<FirestoreService>((ref) {
