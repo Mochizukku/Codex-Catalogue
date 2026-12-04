@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:codex_catalouge/core/markup/codex_markup.dart';
 import 'package:codex_catalouge/core/markup/codex_markup_controller.dart';
 import 'package:codex_catalouge/core/media/codex_image_processor.dart';
 import 'package:codex_catalouge/core/startup/codex_preloader.dart';
@@ -6578,6 +6579,56 @@ void main() {
       await tester.tap(find.text('⇩ Download Update'));
       await tester.pumpAndSettle();
       expect(downloadedUrls, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'ChapterComposer flags and cleans orphan closing tags while CodexRichText omits broken closing tags cleanly',
+    (tester) async {
+      final controller = CodexMarkupEditingController(
+        text:
+            '[font=cinzel][size=xl][color=#A679CF]\n'
+            '[fx=bold,wave]Nothing is true,[/fx][/color][/size][/font]\n'
+            '[fx=scramble]??????[/fx][/color][/size][/font][fx=corrupted]Secret[/fx][/color][/size]\n'
+            '[fx=wave]Everything is permitted[/fx] [fx=corrupted]Key[/fx][/size][/size]',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_broken_markup'),
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    ChapterComposer(controller: controller),
+                    const SizedBox(height: 16),
+                    CodexRichText(
+                      content: controller.text,
+                      baseFontSize: 17,
+                      viewerLevelOverride: 0,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Preview/Reader omits raw orphan [/color] / [/size] / [/font] text.
+      expect(find.textContaining('[/color]', findRichText: true), findsOneWidget); // TextField raw text only
+      expect(find.text('⚠ Fix Tags'), findsOneWidget);
+
+      await tester.tap(find.text('⚠ Fix Tags'));
+      await tester.pumpAndSettle();
+
+      expect(CodexMarkup.hasBrokenTags(controller.text), isFalse);
+      expect(find.text('⚠ Fix Tags'), findsNothing);
+      expect(find.text('Cleaned stray markup tags.'), findsOneWidget);
     },
   );
 }

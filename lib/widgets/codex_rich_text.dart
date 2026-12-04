@@ -158,7 +158,7 @@ class _CodexRichTextState extends State<CodexRichText>
     _cachedParagraphs = [
       for (final b in layout.blocks)
         () {
-          final segs = CodexMarkup.parse(b.text);
+          final segs = CodexMarkup.parse(b.text, dropOrphanClosers: true);
           if (!hasAnim) {
             for (final s in segs) {
               if (s.effects.any(_isAnimatedEffect)) {
@@ -1070,6 +1070,7 @@ class _WaveTextState extends State<_WaveText> {
   double? _laidOutMaxWidth;
   List<_WaveGlyphSlot> _slots = const [];
   Size _totalSize = Size.zero;
+  double _baseline = 0.0;
 
   @override
   void dispose() {
@@ -1101,6 +1102,10 @@ class _WaveTextState extends State<_WaveText> {
     )..layout();
     final spaceW = spacePainter.width;
     final lineH = math.max(spacePainter.height, (widget.style.fontSize ?? 16) * 1.3);
+    final rawBaseline = spacePainter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    _baseline = (rawBaseline > 0 ? rawBaseline : lineH * 0.8) + 2.4;
     spacePainter.dispose();
 
     final tokens = widget.text.split(' ');
@@ -1163,12 +1168,16 @@ class _WaveTextState extends State<_WaveText> {
               ? constraints.maxWidth
               : double.infinity;
           _ensureLayout(maxW);
-          return RepaintBoundary(
-            child: CustomPaint(
-              size: _totalSize,
-              painter: _WaveTextPainter(
-                slots: _slots,
-                phaseListenable: widget.phaseListenable,
+          return Baseline(
+            baseline: _baseline,
+            baselineType: TextBaseline.alphabetic,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: _totalSize,
+                painter: _WaveTextPainter(
+                  slots: _slots,
+                  phaseListenable: widget.phaseListenable,
+                ),
               ),
             ),
           );
