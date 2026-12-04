@@ -272,11 +272,15 @@ abstract final class CodexMarkup {
   );
   static final _leadingCloseTag = RegExp(r'^\[/(font|size|color|fx|link)\]');
 
-  static List<CodexStyledSegment> parse(String input) {
+  static List<CodexStyledSegment> parse(
+    String input, {
+    bool dropOrphanClosers = false,
+  }) {
     if (input.isEmpty) return const [];
 
     final segments = <CodexStyledSegment>[];
     final stack = <_OpenTag>[];
+    final unmatchedOpenKinds = <_TagKind>[];
     var cursor = 0;
 
     void emitText(String text) {
@@ -323,14 +327,28 @@ abstract final class CodexMarkup {
       if (isClosing) {
         if (tagValue != null) continue;
         final closeIdx = stack.lastIndexWhere((t) => t.kind == kind);
-        if (closeIdx == -1) continue;
+        if (closeIdx == -1) {
+          final unknownIdx = unmatchedOpenKinds.lastIndexOf(kind);
+          if (unknownIdx != -1) {
+            unmatchedOpenKinds.removeAt(unknownIdx);
+            continue;
+          }
+          if (dropOrphanClosers) {
+            emitText(input.substring(cursor, match.start));
+            cursor = match.end;
+          }
+          continue;
+        }
         emitText(input.substring(cursor, match.start));
         stack.removeAt(closeIdx);
         cursor = match.end;
       } else {
         if (tagValue == null) continue;
         final openTag = _parseOpenTag(kind, tagValue);
-        if (openTag == null) continue;
+        if (openTag == null) {
+          unmatchedOpenKinds.add(kind);
+          continue;
+        }
         emitText(input.substring(cursor, match.start));
         stack.add(openTag);
         cursor = match.end;
@@ -342,6 +360,177 @@ abstract final class CodexMarkup {
     }
 
     return segments;
+  }
+
+  /// Identifies broken/unmatched markup tag character ranges inside [input].
+  static List<({int start, int end, bool isClosing, String tagName})>
+  findBrokenTagSpans(String input) {
+    if (input.isEmpty) return const [];
+    final openStack = <({int start, int end, _TagKind kind, String tagName})>[];
+    final broken = <({int start, int end, bool isClosing, String tagName})>[];
+
+    for (final m in _tagPattern.allMatches(input)) {
+      final isClosing = m.group(1) == '/';
+      final tagName = m.group(2)!.toLowerCase();
+      final tagValue = m.group(3);
+      final kind = switch (tagName) {
+        'font' => _TagKind.font,
+        'size' => _TagKind.size,
+        'color' => _TagKind.color,
+        'fx' => _TagKind.fx,
+        'link' => _TagKind.link,
+        _ => null,
+      };
+      if (kind == null) continue;
+
+      if (isClosing) {
+        if (tagValue != null) continue;
+        final idx = openStack.lastIndexWhere((e) => e.kind == kind);
+        if (idx == -1) {
+          broken.add((
+            start: m.start,
+            end: m.end,
+            isClosing: true,
+            tagName: tagName,
+          ));
+        } else {
+          openStack.removeAt(idx);
+        }
+      } else {
+        if (tagValue == null || _parseOpenTag(kind, tagValue) == null) {
+          broken.add((
+            start: m.start,
+            end: m.end,
+            isClosing: false,
+            tagName: tagName,
+          ));
+          continue;
+        }
+        openStack.add((
+          start: m.start,
+          end: m.end,
+          kind: kind,
+          tagName: tagName,
+        ));
+      }
+    }
+
+    for (final unclosed in openStack) {
+      broken.add((
+        start: unclosed.start,
+        end: unclosed.end,
+        isClosing: false,
+        tagName: unclosed.tagName,
+      ));
+    }
+    broken.sort((a, b) => a.start.compareTo(b.start));
+    return broken;
+  }
+
+  static bool hasBrokenTags(String input) => findBrokenTagSpans(input).isNotEmpty;
+
+  /// Removes orphan closing tags, closes trailing unclosed tags (or drops them
+  /// if they wrap no content), and strips empty `[tag=...]...[/tag]` wrappers.
+  static String repairBrokenTags(String input) {
+    if (input.isEmpty) return input;
+
+    // 1. Strip orphan closers first.
+    final openStack = <({int start, int end, _TagKind kind, String tagName})>[];
+    final dropRanges = <({int start, int end})>[];
+
+    for (final m in _tagPattern.allMatches(input)) {
+      final isClosing = m.group(1) == '/';
+      final tagName = m.group(2)!.toLowerCase();
+      final tagValue = m.group(3);
+      final kind = switch (tagName) {
+        'font' => _TagKind.font,
+        'size' => _TagKind.size,
+        'color' => _TagKind.color,
+        'fx' => _TagKind.fx,
+        'link' => _TagKind.link,
+        _ => null,
+      };
+      if (kind == null) continue;
+
+      if (isClosing) {
+        if (tagValue != null) continue;
+        final idx = openStack.lastIndexWhere((e) => e.kind == kind);
+        if (idx == -1) {
+          dropRanges.add((start: m.start, end: m.end));
+        } else {
+          openStack.removeAt(idx);
+        }
+      } else {
+        if (tagValue == null || _parseOpenTag(kind, tagValue) == null) continue;
+        openStack.add((
+          start: m.start,
+          end: m.end,
+          kind: kind,
+          tagName: tagName,
+        ));
+      }
+    }
+
+    var current = _removeSortedRanges(input, dropRanges);
+
+    // 2. Iteratively remove empty `[tag=...][/tag]` shells while preserving any
+    // whitespace/newlines inside them.
+    final emptyTagPattern = RegExp(
+      r'\[(font|size|color|fx|link)=[^\]]+\](\s*)\[/\1\]',
+      caseSensitive: false,
+    );
+    while (true) {
+      final next = current.replaceAllMapped(
+        emptyTagPattern,
+        (m) => m.group(2) ?? '',
+      );
+      if (next == current) break;
+      current = next;
+    }
+
+    // 3. Handle any remaining unclosed openers at EOF: drop if trailing whitespace
+    // only, or append matching closing tags so the text stays balanced.
+    final remaining = findBrokenTagSpans(
+      current,
+    ).where((s) => !s.isClosing).toList();
+    if (remaining.isNotEmpty) {
+      final afterLastOpen = current.substring(remaining.last.end).trim();
+      if (afterLastOpen.isEmpty) {
+        current = _removeSortedRanges(
+          current,
+          [for (final r in remaining) (start: r.start, end: r.end)],
+        );
+      } else {
+        final buf = StringBuffer(current);
+        for (final r in remaining.reversed) {
+          buf.write('[/${r.tagName}]');
+        }
+        current = buf.toString();
+      }
+    }
+
+    return current;
+  }
+
+  static String _removeSortedRanges(
+    String input,
+    List<({int start, int end})> ranges,
+  ) {
+    if (ranges.isEmpty) return input;
+    final sorted = List<({int start, int end})>.of(ranges)
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final buf = StringBuffer();
+    var cursor = 0;
+    for (final r in sorted) {
+      if (r.start > cursor) {
+        buf.write(input.substring(cursor, r.start));
+      }
+      if (r.end > cursor) cursor = r.end;
+    }
+    if (cursor < input.length) {
+      buf.write(input.substring(cursor));
+    }
+    return buf.toString();
   }
 
   static _OpenTag? _parseOpenTag(_TagKind kind, String rawValue) =>
@@ -787,21 +976,87 @@ abstract final class CodexMarkup {
   ) {
     final sel = value.selection;
     if (!sel.isValid || sel.isCollapsed) return value;
-    final start = sel.start.clamp(0, value.text.length);
-    final end = sel.end.clamp(0, value.text.length);
-    final inner = value.text.substring(start, end);
+    final text = value.text;
+    var start = sel.start.clamp(0, text.length);
+    var end = sel.end.clamp(0, text.length);
+    if (start >= end) return value;
+
     final kindPattern = RegExp(
-      '\\[/?$tagName(?:=[^\\]]+)?\\]',
+      '\\[(/?)$tagName(?:=[^\\]]+)?\\]',
       caseSensitive: false,
     );
+
+    // Expand boundaries outward if a non-collapsed selection splits an
+    // individual `[tag]` / `[/tag]` token in half.
+    for (final m in kindPattern.allMatches(text)) {
+      if (m.start < start && m.end > start) {
+        start = m.start;
+      }
+      if (m.start < end && m.end > end) {
+        end = m.end;
+      }
+    }
+
+    final activeBeforeStart = <({int start, int end, String raw})>[];
+    final openStackInside = <String>[];
+    var needCloseBeforeStart = 0;
+
+    for (final m in kindPattern.allMatches(text)) {
+      final isClosing = m.group(1) == '/';
+      final raw = m.group(0)!;
+      if (m.end <= start) {
+        if (isClosing) {
+          if (activeBeforeStart.isNotEmpty) activeBeforeStart.removeLast();
+        } else {
+          activeBeforeStart.add((start: m.start, end: m.end, raw: raw));
+        }
+      } else if (m.start >= start && m.end <= end) {
+        if (isClosing) {
+          if (openStackInside.isNotEmpty) {
+            openStackInside.removeLast();
+          } else if (activeBeforeStart.isNotEmpty) {
+            activeBeforeStart.removeLast();
+            needCloseBeforeStart++;
+          }
+        } else {
+          openStackInside.add(raw);
+        }
+      }
+    }
+
+    final inner = text.substring(start, end);
     final strippedInner = inner.replaceAll(kindPattern, '');
-    if (strippedInner == inner) return value;
-    final nextText = value.text.replaceRange(start, end, strippedInner);
+    if (strippedInner == inner &&
+        needCloseBeforeStart == 0 &&
+        openStackInside.isEmpty) {
+      return value;
+    }
+
+    final closePrefix = '[/$tagName]' * needCloseBeforeStart;
+    final reopenSuffix = openStackInside.join();
+
+    final before = text.substring(0, start);
+    var after = text.substring(end);
+    // Drop redundant immediate closer after selection if reopened span is empty.
+    var resolvedSuffix = reopenSuffix;
+    if (resolvedSuffix.isNotEmpty) {
+      final closeTag = '[/$tagName]';
+      while (resolvedSuffix.isNotEmpty &&
+          after.toLowerCase().startsWith(closeTag)) {
+        final lastOpenIdx = resolvedSuffix.lastIndexOf('[');
+        if (lastOpenIdx == -1) break;
+        resolvedSuffix = resolvedSuffix.substring(0, lastOpenIdx);
+        after = after.substring(closeTag.length);
+      }
+    }
+
+    final nextText = '$before$closePrefix$strippedInner$resolvedSuffix$after';
+    final selStart = start + closePrefix.length;
     return value.copyWith(
       text: nextText,
       selection: TextSelection(
-        baseOffset: start,
-        extentOffset: start + strippedInner.length,
+        baseOffset: selStart,
+        extentOffset: selStart + strippedInner.length,
       ),
       composing: TextRange.empty,
     );

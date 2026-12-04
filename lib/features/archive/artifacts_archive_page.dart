@@ -322,81 +322,52 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
             ),
           ),
           const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final s in _ArchiveSort.values) ...[
-                  CodexIconPillButton(
-                    label: s.label,
-                    active: _sort == s,
-                    onTap: () => setState(() => _sort = s),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Container(
-                  width: 1,
-                  height: 18,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: p.border,
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final s in _ArchiveSort.values)
+                CodexIconPillButton(
+                  label: s.label,
+                  active: _sort == s,
+                  onTap: () => setState(() => _sort = s),
                 ),
-                CodexChip(
-                  label: 'All',
-                  selected: selectedClass == null,
-                  onTap: () =>
-                      ref.read(selectedAnomalyClassProvider.notifier).state =
-                          null,
-                ),
-                const SizedBox(width: 6),
-                for (final c in AnomalyClass.values) ...[
-                  CodexChip(
-                    label: c.label,
-                    selected: selectedClass == c.label,
-                    dotColor: c.color,
-                    onTap: () =>
-                        ref.read(selectedAnomalyClassProvider.notifier).state =
-                            selectedClass == c.label ? null : c.label,
-                  ),
-                  const SizedBox(width: 6),
+              Container(
+                width: 1,
+                height: 18,
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                color: p.border,
+              ),
+              _ArchiveFilterDropdown(
+                key: const ValueKey('archive_class_dropdown'),
+                prefix: 'Class',
+                allLabel: 'All classes',
+                selectedValue: selectedClass,
+                dotColor: selectedClass == null
+                    ? null
+                    : AnomalyClass.colorForLabel(selectedClass),
+                options: [
+                  for (final c in AnomalyClass.values)
+                    (label: c.label, dotColor: c.color),
+                  for (final cls in customClasses)
+                    (label: cls, dotColor: AnomalyClass.colorForLabel(cls)),
                 ],
-                for (final cls in customClasses) ...[
-                  CodexChip(
-                    label: cls,
-                    selected: selectedClass == cls,
-                    dotColor: AnomalyClass.colorForLabel(cls),
-                    onTap: () =>
-                        ref.read(selectedAnomalyClassProvider.notifier).state =
-                            selectedClass == cls ? null : cls,
-                  ),
-                  const SizedBox(width: 6),
+                onSelected: (next) =>
+                    ref.read(selectedAnomalyClassProvider.notifier).state = next,
+              ),
+              _ArchiveFilterDropdown(
+                key: const ValueKey('archive_era_dropdown'),
+                prefix: 'Era',
+                allLabel: 'All eras',
+                selectedValue: selectedEra,
+                options: [
+                  for (final era in loreConfig) (label: era, dotColor: null),
                 ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                CodexChip(
-                  label: 'All eras',
-                  selected: selectedEra == null,
-                  onTap: () =>
-                      ref.read(selectedEraProvider.notifier).state = null,
-                ),
-                const SizedBox(width: 6),
-                for (final era in loreConfig) ...[
-                  CodexChip(
-                    label: era,
-                    selected: selectedEra == era,
-                    onTap: () =>
-                        ref.read(selectedEraProvider.notifier).state =
-                            selectedEra == era ? null : era,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
+                onSelected: (next) =>
+                    ref.read(selectedEraProvider.notifier).state = next,
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -481,6 +452,143 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
               _ => const Center(child: CircularProgressIndicator()),
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArchiveFilterDropdown extends StatelessWidget {
+  const _ArchiveFilterDropdown({
+    super.key,
+    required this.prefix,
+    required this.allLabel,
+    required this.selectedValue,
+    required this.options,
+    required this.onSelected,
+    this.dotColor,
+  });
+
+  static const _allSentinel = '__codex_all__';
+
+  final String prefix;
+  final String allLabel;
+  final String? selectedValue;
+  final Color? dotColor;
+  final List<({String label, Color? dotColor})> options;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.codex;
+    final active = selectedValue != null;
+    final fg = active ? p.onAccent : p.textPrimary;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Filter by $prefix',
+      initialValue: selectedValue ?? _allSentinel,
+      color: p.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: p.border),
+      ),
+      onSelected: (value) => onSelected(value == _allSentinel ? null : value),
+      itemBuilder: (_) => [
+        _buildMenuItem(
+          context,
+          value: _allSentinel,
+          label: allLabel,
+          isSelected: selectedValue == null,
+        ),
+        const PopupMenuDivider(height: 6),
+        for (final opt in options)
+          _buildMenuItem(
+            context,
+            value: opt.label,
+            label: opt.label,
+            dotColor: opt.dotColor,
+            isSelected: selectedValue == opt.label,
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? p.accent : p.surface.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: active ? p.accent : p.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dotColor != null) ...[
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? p.onAccent : dotColor,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 165),
+              child: Text(
+                selectedValue == null ? '$prefix: All' : '$prefix: $selectedValue',
+                overflow: TextOverflow.ellipsis,
+                style: CodexTypography.chip(fg),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: fg,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _buildMenuItem(
+    BuildContext context, {
+    required String value,
+    required String label,
+    required bool isSelected,
+    Color? dotColor,
+  }) {
+    final p = context.codex;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          if (dotColor != null) ...[
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: CodexTypography.body(
+                isSelected ? p.accent : p.textPrimary,
+              ).copyWith(
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+          if (isSelected) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.check_rounded, size: 16, color: p.accent),
+          ],
         ],
       ),
     );

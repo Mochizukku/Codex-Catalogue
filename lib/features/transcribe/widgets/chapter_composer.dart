@@ -137,6 +137,7 @@ class _ChapterComposerState extends State<ChapterComposer> {
   TextEditingValue? _lastNonCollapsedValue;
   TextEditingValue? _pendingSelectionValue;
   String _selectedHintSnippet = '';
+  bool _hasBrokenMarkup = false;
 
   @override
   void initState() {
@@ -166,6 +167,7 @@ class _ChapterComposerState extends State<ChapterComposer> {
 
   void _syncSelectionSnapshot() {
     final val = widget.controller.value;
+    _hasBrokenMarkup = CodexMarkup.hasBrokenTags(val.text);
     final sel = val.selection;
     if (sel.isValid && !sel.isCollapsed && sel.end <= val.text.length) {
       _lastNonCollapsedValue = val;
@@ -187,10 +189,25 @@ class _ChapterComposerState extends State<ChapterComposer> {
 
   void _handleControllerChanged() {
     final prevSnippet = _selectedHintSnippet;
+    final prevBroken = _hasBrokenMarkup;
     _syncSelectionSnapshot();
-    if (mounted && prevSnippet != _selectedHintSnippet) {
+    if (mounted &&
+        (prevSnippet != _selectedHintSnippet ||
+            prevBroken != _hasBrokenMarkup)) {
       setState(() {});
     }
+  }
+
+  void _repairBrokenMarkupTags() {
+    final repaired = CodexMarkup.repairBrokenTags(widget.controller.text);
+    if (repaired == widget.controller.text) return;
+    _applyUpdatedValue(
+      TextEditingValue(
+        text: repaired,
+        selection: TextSelection.collapsed(offset: repaired.length),
+      ),
+    );
+    showCodexToast(context, 'Cleaned stray markup tags.');
   }
 
   /// Preserves the highlighted selection even if opening a menu or dialog
@@ -569,6 +586,13 @@ class _ChapterComposerState extends State<ChapterComposer> {
         compact: compact,
         onTap: _pickEffects,
       ),
+      if (_hasBrokenMarkup)
+        CodexIconPillButton(
+          label: '⚠ Fix Tags',
+          active: true,
+          compact: compact,
+          onTap: _repairBrokenMarkupTags,
+        ),
       _ToolbarMenuPill<String>(
         label: '🔒 Classify',
         compact: compact,

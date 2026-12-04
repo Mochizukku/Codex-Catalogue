@@ -25,7 +25,16 @@ class CodexMarkupEditingController extends TextEditingController {
     if (raw.isEmpty) return TextSpan(style: baseStyle, text: '');
 
     final children = <InlineSpan>[];
+    final brokenSpans = CodexMarkup.findBrokenTagSpans(raw);
+    final brokenStarts = {for (final s in brokenSpans) s.start: s};
     var cursor = 0;
+
+    TextStyle brokenStyle() => baseStyle.copyWith(
+      color: p.danger,
+      fontWeight: FontWeight.w700,
+      decoration: TextDecoration.underline,
+      decorationColor: p.danger,
+    );
 
     for (final m in _tagOrLinkPattern.allMatches(raw)) {
       if (m.start > cursor) {
@@ -36,10 +45,14 @@ class CodexMarkupEditingController extends TextEditingController {
       if (linkInner != null && full.toLowerCase().startsWith('[link=')) {
         final closeStart = full.length - '[/link]'.length;
         final openEnd = full.indexOf(']') + 1;
+        final openBroken = brokenStarts.containsKey(m.start);
+        final closeBroken = brokenStarts.containsKey(m.start + closeStart);
         children.add(
           TextSpan(
             text: full.substring(0, openEnd),
-            style: baseStyle.copyWith(color: p.textMuted),
+            style: openBroken
+                ? brokenStyle()
+                : baseStyle.copyWith(color: p.textMuted),
           ),
         );
         children.add(
@@ -55,14 +68,19 @@ class CodexMarkupEditingController extends TextEditingController {
         children.add(
           TextSpan(
             text: full.substring(closeStart),
-            style: baseStyle.copyWith(color: p.textMuted),
+            style: closeBroken
+                ? brokenStyle()
+                : baseStyle.copyWith(color: p.textMuted),
           ),
         );
       } else {
+        final isBroken = brokenStarts.containsKey(m.start);
         children.add(
           TextSpan(
             text: full,
-            style: baseStyle.copyWith(color: p.textMuted),
+            style: isBroken
+                ? brokenStyle()
+                : baseStyle.copyWith(color: p.textMuted),
           ),
         );
       }

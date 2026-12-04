@@ -558,4 +558,46 @@ void main() {
       expect(decodedLore.memorandumsHidden, isTrue);
     });
   });
+
+  group('Broken markup tag repair & split-boundary editing', () {
+    test('drops orphan closing tags when dropOrphanClosers is enabled and repairs broken text', () {
+      const broken =
+          '[font=cinzel][size=xl][color=#A679CF]\n'
+          '[fx=bold,wave]Nothing is true,[/fx][/color][/size][/font]\n'
+          '[fx=scramble]??????[/fx][/color][/size][/font][fx=corrupted]??????[/fx][/color][/size]\n'
+          '[fx=corrupted]???????[/fx][/size][/size]';
+
+      final parsed = CodexMarkup.parse(broken, dropOrphanClosers: true);
+      final plain = parsed.map((s) => s.text).join();
+      expect(plain.contains('[/color]'), isFalse);
+      expect(plain.contains('[/size]'), isFalse);
+      expect(plain.contains('[/font]'), isFalse);
+
+      expect(CodexMarkup.hasBrokenTags(broken), isTrue);
+      final repaired = CodexMarkup.repairBrokenTags(broken);
+      expect(CodexMarkup.hasBrokenTags(repaired), isFalse);
+      expect(repaired.contains('Nothing is true,'), isTrue);
+      expect(repaired.contains('[fx=scramble]??????[/fx]'), isTrue);
+    });
+
+    test('partial boundary formatting preserves split outer style tags without stranding closers', () {
+      const source = TextEditingValue(
+        text: '[color=#A679CF]Hello World[/color]',
+        selection: TextSelection(baseOffset: 0, extentOffset: 20),
+      );
+      expect(source.selection.textInside(source.text), '[color=#A679CF]Hello');
+
+      final updated = CodexMarkup.applyCompositeFormatting(
+        source,
+        replacementText: 'Hello',
+        color: const Color(0xFFD2A94C),
+      );
+
+      expect(CodexMarkup.hasBrokenTags(updated.text), isFalse);
+      expect(
+        updated.text,
+        '[color=#D2A94C]Hello[/color][color=#A679CF] World[/color]',
+      );
+    });
+  });
 }

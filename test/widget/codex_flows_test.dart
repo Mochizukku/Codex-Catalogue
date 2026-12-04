@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:codex_catalouge/core/markup/codex_markup.dart';
 import 'package:codex_catalouge/core/markup/codex_markup_controller.dart';
 import 'package:codex_catalouge/core/media/codex_image_processor.dart';
 import 'package:codex_catalouge/core/startup/codex_preloader.dart';
@@ -1527,10 +1528,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.widgetWithText(CodexChip, 'Victorian Whitechapel'),
-        findsOneWidget,
-      );
+      final eraDropdown = find.byKey(const ValueKey('archive_era_dropdown'));
+      expect(eraDropdown, findsOneWidget);
+      await tester.tap(eraDropdown);
+      await tester.pumpAndSettle();
+      expect(find.text('Victorian Whitechapel'), findsOneWidget);
+      await tester.tap(find.text('Victorian Whitechapel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Era: Victorian Whitechapel'), findsOneWidget);
     },
   );
 
@@ -5061,55 +5066,53 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final classDropdown = find.byKey(const ValueKey('archive_class_dropdown'));
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('Mercy Seal'), findsOneWidget);
       expect(find.text('The Alpha Prophecies'), findsOneWidget);
-      expect(
-        find.widgetWithText(CodexChip, 'Cursed/Non-Discriminatory'),
-        findsOneWidget,
-      );
+      expect(classDropdown, findsOneWidget);
 
-      // Tapping base tier chip 'Cursed' shows 'Cursed/Non-Discriminatory', NOT '???'.
-      final cursedChip = find.widgetWithText(CodexChip, 'Cursed');
-      await tester.ensureVisible(cursedChip);
-      await tester.pumpAndSettle();
-      await tester.tap(cursedChip);
-      await tester.pumpAndSettle();
+      Future<void> selectClassOption(String label) async {
+        await tester.ensureVisible(classDropdown);
+        await tester.pumpAndSettle();
+        await tester.tap(classDropdown);
+        await tester.pumpAndSettle();
+        final option = find.text(label).last;
+        await tester.ensureVisible(option);
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+      }
+
+      // Choosing base tier 'Cursed' shows 'Cursed/Non-Discriminatory', NOT '???'.
+      await selectClassOption('Cursed');
+      expect(find.text('Class: Cursed'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('The Alpha Prophecies'), findsNothing);
 
-      // Tapping base tier chip 'Beneficial' matches 'Beneficial/Limited'.
-      final beneficialChip = find.widgetWithText(CodexChip, 'Beneficial');
-      await tester.ensureVisible(beneficialChip);
-      await tester.pumpAndSettle();
-      await tester.tap(beneficialChip);
-      await tester.pumpAndSettle();
+      // Choosing base tier 'Beneficial' matches 'Beneficial/Limited'.
+      await selectClassOption('Beneficial');
       expect(find.text('Mercy Seal'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsNothing);
       expect(find.text('The Alpha Prophecies'), findsNothing);
 
-      // Tapping dynamic '???' chip matches independent non-category artifact.
-      final unknownChip = find.widgetWithText(CodexChip, '???');
-      await tester.ensureVisible(unknownChip);
-      await tester.pumpAndSettle();
-      await tester.tap(unknownChip);
-      await tester.pumpAndSettle();
+      // Choosing dynamic '???' option matches independent non-category artifact.
+      await selectClassOption('???');
       expect(find.text('The Alpha Prophecies'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsNothing);
       expect(find.text('Mercy Seal'), findsNothing);
 
-      // Tapping dynamic custom chip matches 'Cursed/Non-Discriminatory'.
-      final customChip = find.widgetWithText(
-        CodexChip,
-        'Cursed/Non-Discriminatory',
-      );
-      await tester.ensureVisible(customChip);
-      await tester.pumpAndSettle();
-      await tester.tap(customChip);
-      await tester.pumpAndSettle();
+      // Choosing dynamic custom option matches 'Cursed/Non-Discriminatory'.
+      await selectClassOption('Cursed/Non-Discriminatory');
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('Mercy Seal'), findsNothing);
       expect(find.text('The Alpha Prophecies'), findsNothing);
+
+      // Resetting back to 'All classes' restores all entries.
+      await selectClassOption('All classes');
+      expect(find.text('Class: All'), findsOneWidget);
+      expect(find.text('Mercy Seal'), findsOneWidget);
+      expect(find.text('The Alpha Prophecies'), findsOneWidget);
     },
   );
 
@@ -6578,6 +6581,56 @@ void main() {
       await tester.tap(find.text('⇩ Download Update'));
       await tester.pumpAndSettle();
       expect(downloadedUrls, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'ChapterComposer flags and cleans orphan closing tags while CodexRichText omits broken closing tags cleanly',
+    (tester) async {
+      final controller = CodexMarkupEditingController(
+        text:
+            '[font=cinzel][size=xl][color=#A679CF]\n'
+            '[fx=bold,wave]Nothing is true,[/fx][/color][/size][/font]\n'
+            '[fx=scramble]??????[/fx][/color][/size][/font][fx=corrupted]Secret[/fx][/color][/size]\n'
+            '[fx=wave]Everything is permitted[/fx] [fx=corrupted]Key[/fx][/size][/size]',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_broken_markup'),
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    ChapterComposer(controller: controller),
+                    const SizedBox(height: 16),
+                    CodexRichText(
+                      content: controller.text,
+                      baseFontSize: 17,
+                      viewerLevelOverride: 0,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Preview/Reader omits raw orphan [/color] / [/size] / [/font] text.
+      expect(find.textContaining('[/color]', findRichText: true), findsOneWidget); // TextField raw text only
+      expect(find.text('⚠ Fix Tags'), findsOneWidget);
+
+      await tester.tap(find.text('⚠ Fix Tags'));
+      await tester.pumpAndSettle();
+
+      expect(CodexMarkup.hasBrokenTags(controller.text), isFalse);
+      expect(find.text('⚠ Fix Tags'), findsNothing);
+      expect(find.text('Cleaned stray markup tags.'), findsOneWidget);
     },
   );
 }
