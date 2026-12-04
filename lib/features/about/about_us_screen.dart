@@ -6,6 +6,7 @@ import '../../core/theme/codex_tokens.dart';
 import '../../models/app_user.dart';
 import '../../providers/codex_providers.dart';
 import '../../widgets/codex_ambient_shell.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import 'about_role_data.dart';
 import 'about_role_detail_screen.dart';
 import 'widgets/about_tarot_card.dart';
@@ -59,7 +60,11 @@ class AboutUsScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _HierarchyIntroduction(p: p, mutedCopy: mutedCopy),
+                _HierarchyIntroduction(
+                  key: ref.read(codexTourProvider).aboutUsHierarchyKey,
+                  p: p,
+                  mutedCopy: mutedCopy,
+                ),
                 if (user != null) ...[
                   const SizedBox(height: 16),
                   _HierarchyStandingBanner(user: user),
@@ -295,7 +300,11 @@ class _OurGoalCard extends StatelessWidget {
 }
 
 class _HierarchyIntroduction extends StatelessWidget {
-  const _HierarchyIntroduction({required this.p, required this.mutedCopy});
+  const _HierarchyIntroduction({
+    super.key,
+    required this.p,
+    required this.mutedCopy,
+  });
 
   final CodexPalette p;
   final Color mutedCopy;

@@ -11,10 +11,13 @@ import '../../../widgets/codex_components.dart';
 class BackdropCustomizerSection extends StatefulWidget {
   const BackdropCustomizerSection({
     super.key,
+    this.headerKey,
     required this.style,
     required this.titleListenable,
     required this.onChanged,
   });
+
+  final GlobalKey? headerKey;
 
   final CodexBackdropStyle style;
   final ValueListenable<TextEditingValue> titleListenable;
@@ -113,6 +116,7 @@ class _BackdropCustomizerSectionState extends State<BackdropCustomizerSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            key: widget.headerKey,
             children: [
               Expanded(
                 child: Column(

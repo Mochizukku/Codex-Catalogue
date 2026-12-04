@@ -8,6 +8,7 @@ import '../../services/auth_service.dart';
 import '../../services/github_image_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 
 Future<String?> showEditDisplayNameDialog(
   BuildContext context,
@@ -409,6 +410,41 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                                   next,
                                 ),
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    CodexSectionCard(
+                      padding: const EdgeInsets.all(15),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Guided Tutorials',
+                            style: CodexTypography.button(p.textPrimary),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Replay step-by-step walkthroughs for navigating the Archive and creating Codex entries.',
+                            style: CodexTypography.metadata(p.textMuted),
+                          ),
+                          const SizedBox(height: 10),
+                          CodexButton(
+                            label: 'Reader & Navigation Guide',
+                            filled: false,
+                            mutedOutline: true,
+                            onTap: () =>
+                                ref.read(codexTourProvider).startReaderTour(),
+                          ),
+                          if (user != null && user.canCreateLogs) ...[
+                            const SizedBox(height: 8),
+                            CodexButton(
+                              label: 'Author & Entry Guide',
+                              filled: false,
+                              onTap: () =>
+                                  ref.read(codexTourProvider).startAuthorTour(),
+                            ),
+                          ],
                         ],
                       ),
                     ),

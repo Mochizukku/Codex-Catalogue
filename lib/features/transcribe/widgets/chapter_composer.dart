@@ -115,6 +115,7 @@ class ChapterComposer extends StatefulWidget {
     this.baseFontSize = 17.0,
     this.headerLabel = 'Discoverer POV chapter',
     this.isFullscreen = false,
+    this.compactKeyboard,
     this.onToggleFullscreen,
   });
 
@@ -122,6 +123,7 @@ class ChapterComposer extends StatefulWidget {
   final double baseFontSize;
   final String headerLabel;
   final bool isFullscreen;
+  final bool? compactKeyboard;
   final VoidCallback? onToggleFullscreen;
 
   @override
@@ -374,6 +376,10 @@ class _ChapterComposerState extends State<ChapterComposer> {
   Widget build(BuildContext context) {
     final p = context.codex;
     final hasHighlighted = _selectedHintSnippet.isNotEmpty;
+    final compactKeyboard =
+        widget.compactKeyboard ??
+        (MediaQuery.viewInsetsOf(context).bottom > 0 &&
+            MediaQuery.sizeOf(context).width < 720);
 
     final editorField = TextField(
       controller: widget.controller,
@@ -422,146 +428,53 @@ class _ChapterComposerState extends State<ChapterComposer> {
             CodexIconPillButton(
               label: 'Write',
               active: !_previewMode,
+              compact: compactKeyboard,
               onTap: () => setState(() => _previewMode = false),
             ),
             const SizedBox(width: 6),
             CodexIconPillButton(
               label: 'Preview',
               active: _previewMode,
+              compact: compactKeyboard,
               onTap: () => setState(() => _previewMode = true),
             ),
             if (widget.onToggleFullscreen != null && !widget.isFullscreen) ...[
               const SizedBox(width: 6),
               CodexIconPillButton(
                 label: '⤢ Fullscreen',
+                compact: compactKeyboard,
                 onTap: widget.onToggleFullscreen!,
               ),
             ],
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: compactKeyboard ? 6 : 8),
         if (!_previewMode) ...[
-          Listener(
-            onPointerDown: (_) => _rememberPointerSelection(),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                CodexIconPillButton(
-                  label: _formatPillLabel(),
-                  active: hasHighlighted,
-                  onTap: _openFormatStudio,
-                ),
-                _ToolbarMenuPill<String>(
-                  label: 'Font',
-                  items: [
-                    PopupMenuItem(
-                      value: _defaultTagSentinel,
-                      child: Text(
-                        'Default (Reset)',
-                        style: CodexTypography.body(p.textMuted),
-                      ),
-                    ),
-                    for (final f in CodexFontFamily.values)
-                      PopupMenuItem(
-                        value: f.tagValue,
-                        child: Text(
-                          f.label,
-                          style: f.toTextStyle(p.textPrimary, fontSize: 15),
-                        ),
-                      ),
-                  ],
-                  onSelected: (v) {
-                    final snapshot = _captureActiveValue();
-                    _applyUpdatedValue(
-                      CodexMarkup.applySingleOrReplaceTag(
-                        snapshot,
-                        tagName: 'font',
-                        tagValue: v == _defaultTagSentinel ? null : v,
-                      ),
-                    );
-                  },
-                ),
-                _ToolbarMenuPill<String>(
-                  label: 'Size',
-                  items: [
-                    PopupMenuItem(
-                      value: _defaultTagSentinel,
-                      child: Text(
-                        'Default (Reset)',
-                        style: CodexTypography.body(p.textMuted),
-                      ),
-                    ),
-                    for (final s in CodexTextScale.values)
-                      PopupMenuItem(
-                        value: s.tagValue,
-                        child: Text(
-                          s.label,
-                          style: CodexTypography.body(p.textPrimary),
-                        ),
-                      ),
-                  ],
-                  onSelected: (v) {
-                    final snapshot = _captureActiveValue();
-                    _applyUpdatedValue(
-                      CodexMarkup.applySingleOrReplaceTag(
-                        snapshot,
-                        tagName: 'size',
-                        tagValue: v == _defaultTagSentinel ? null : v,
-                      ),
-                    );
-                  },
-                ),
-                CodexIconPillButton(
-                  label: '🎨 Color',
-                  onTap: _pickColor,
-                ),
-                CodexIconPillButton(
-                  label: '✦ Effects',
-                  onTap: _pickEffects,
-                ),
-                _ToolbarMenuPill<String>(
-                  label: '🔒 Classify',
-                  items: [
-                    PopupMenuItem(
-                      value: 'expunged',
-                      child: Text(
-                        'Data Expunged (Lv.5+)',
-                        style: CodexTypography.body(p.danger),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'corrupted',
-                      child: Text(
-                        'Data Corrupted (Lv.5+)',
-                        style: CodexTypography.body(AnomalyClass.cursed.color),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'auto_mask',
-                      child: Text(
-                        'Mask Specific Letters…',
-                        style: CodexTypography.body(p.accent),
-                      ),
-                    ),
-                  ],
-                  onSelected: _applyClassifiedAction,
-                ),
-                CodexIconPillButton(
-                  label: '🔗 Link Log',
-                  onTap: _insertLogLink,
-                ),
-              ],
+          if (!compactKeyboard) ...[
+            _buildFormattingToolbar(
+              context,
+              p: p,
+              hasHighlighted: hasHighlighted,
+              compact: false,
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
+          ],
           if (widget.isFullscreen) Expanded(child: editorField) else editorField,
-          const SizedBox(height: 6),
-          Text(
-            'Tip: Highlight words and tap ✦ Format to set Font, Size, Color, Effects & Link together at once.',
-            style: CodexTypography.metadata(p.textMuted),
-          ),
+          if (compactKeyboard) ...[
+            const SizedBox(height: 6),
+            _buildFormattingToolbar(
+              context,
+              p: p,
+              hasHighlighted: hasHighlighted,
+              compact: true,
+            ),
+          ] else ...[
+            const SizedBox(height: 6),
+            Text(
+              'Tip: Highlight words and tap ✦ Format to set Font, Size, Color, Effects & Link together at once.',
+              style: CodexTypography.metadata(p.textMuted),
+            ),
+          ],
         ] else if (widget.isFullscreen)
           Expanded(
             child: SingleChildScrollView(
@@ -571,6 +484,146 @@ class _ChapterComposerState extends State<ChapterComposer> {
         else
           previewCard,
       ],
+    );
+  }
+
+  Widget _buildFormattingToolbar(
+    BuildContext context, {
+    required CodexPalette p,
+    required bool hasHighlighted,
+    required bool compact,
+  }) {
+    final controls = <Widget>[
+      CodexIconPillButton(
+        label: _formatPillLabel(),
+        active: hasHighlighted,
+        compact: compact,
+        onTap: _openFormatStudio,
+      ),
+      _ToolbarMenuPill<String>(
+        label: 'Font',
+        compact: compact,
+        items: [
+          PopupMenuItem(
+            value: _defaultTagSentinel,
+            child: Text(
+              'Default (Reset)',
+              style: CodexTypography.body(p.textMuted),
+            ),
+          ),
+          for (final f in CodexFontFamily.values)
+            PopupMenuItem(
+              value: f.tagValue,
+              child: Text(
+                f.label,
+                style: f.toTextStyle(p.textPrimary, fontSize: 15),
+              ),
+            ),
+        ],
+        onSelected: (v) {
+          final snapshot = _captureActiveValue();
+          _applyUpdatedValue(
+            CodexMarkup.applySingleOrReplaceTag(
+              snapshot,
+              tagName: 'font',
+              tagValue: v == _defaultTagSentinel ? null : v,
+            ),
+          );
+        },
+      ),
+      _ToolbarMenuPill<String>(
+        label: 'Size',
+        compact: compact,
+        items: [
+          PopupMenuItem(
+            value: _defaultTagSentinel,
+            child: Text(
+              'Default (Reset)',
+              style: CodexTypography.body(p.textMuted),
+            ),
+          ),
+          for (final s in CodexTextScale.values)
+            PopupMenuItem(
+              value: s.tagValue,
+              child: Text(s.label, style: CodexTypography.body(p.textPrimary)),
+            ),
+        ],
+        onSelected: (v) {
+          final snapshot = _captureActiveValue();
+          _applyUpdatedValue(
+            CodexMarkup.applySingleOrReplaceTag(
+              snapshot,
+              tagName: 'size',
+              tagValue: v == _defaultTagSentinel ? null : v,
+            ),
+          );
+        },
+      ),
+      CodexIconPillButton(
+        label: '🎨 Color',
+        compact: compact,
+        onTap: _pickColor,
+      ),
+      CodexIconPillButton(
+        label: '✦ Effects',
+        compact: compact,
+        onTap: _pickEffects,
+      ),
+      _ToolbarMenuPill<String>(
+        label: '🔒 Classify',
+        compact: compact,
+        items: [
+          PopupMenuItem(
+            value: 'expunged',
+            child: Text(
+              'Data Expunged (Lv.5+)',
+              style: CodexTypography.body(p.danger),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'corrupted',
+            child: Text(
+              'Data Corrupted (Lv.5+)',
+              style: CodexTypography.body(AnomalyClass.cursed.color),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'auto_mask',
+            child: Text(
+              'Mask Specific Letters…',
+              style: CodexTypography.body(p.accent),
+            ),
+          ),
+        ],
+        onSelected: _applyClassifiedAction,
+      ),
+      CodexIconPillButton(
+        label: '🔗 Link Log',
+        compact: compact,
+        onTap: _insertLogLink,
+      ),
+    ];
+
+    return Listener(
+      onPointerDown: (_) => _rememberPointerSelection(),
+      child: compact
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < controls.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    controls[i],
+                  ],
+                ],
+              ),
+            )
+          : Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: controls,
+            ),
     );
   }
 }
@@ -1413,6 +1466,7 @@ class CodexMarkupField extends StatefulWidget {
     required this.maxLines,
     required this.hintText,
     required this.textStyle,
+    this.toolbarKey,
     this.previewMode = false,
     this.onTogglePreview,
   });
@@ -1423,6 +1477,7 @@ class CodexMarkupField extends StatefulWidget {
   final int maxLines;
   final String hintText;
   final TextStyle textStyle;
+  final GlobalKey? toolbarKey;
   final bool previewMode;
   final VoidCallback? onTogglePreview;
 
@@ -1493,78 +1548,98 @@ class _CodexMarkupFieldState extends State<CodexMarkupField> {
   @override
   Widget build(BuildContext context) {
     final p = context.codex;
+    final compactKeyboard =
+        MediaQuery.viewInsetsOf(context).bottom > 0 &&
+        MediaQuery.sizeOf(context).width < 720;
+    final toolbarItems = <Widget>[
+      if (!widget.previewMode) ...[
+        CodexIconPillButton(
+          label: '✦ Style & Effects',
+          compact: compactKeyboard,
+          onTap: _openStyleDialog,
+        ),
+        PopupMenuButton<String>(
+          color: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: p.border),
+          ),
+          onSelected: _runClassify,
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'expunged',
+              child: Text(
+                'Data Expunged (Lv.5+)',
+                style: CodexTypography.body(p.danger),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'corrupted',
+              child: Text(
+                'Data Corrupted (Lv.5+)',
+                style: CodexTypography.body(AnomalyClass.cursed.color),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'auto_mask',
+              child: Text(
+                'Mask Specific Letters…',
+                style: CodexTypography.body(p.accent),
+              ),
+            ),
+          ],
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compactKeyboard ? 8 : 10,
+              vertical: compactKeyboard ? 4 : 5,
+            ),
+            decoration: BoxDecoration(
+              color: p.surface.withValues(alpha: 0.86),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: p.border),
+            ),
+            child: Text(
+              '🔒 Classify ▾',
+              style: CodexTypography.chip(p.textPrimary),
+            ),
+          ),
+        ),
+      ],
+      if (widget.onTogglePreview != null)
+        CodexIconPillButton(
+          label: widget.previewMode ? 'Edit text' : 'Preview Ink',
+          active: widget.previewMode,
+          compact: compactKeyboard,
+          onTap: widget.onTogglePreview!,
+        ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Listener(
+          key: widget.toolbarKey,
           onPointerDown: (_) => _capturePointerSelection(),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (!widget.previewMode) ...[
-                CodexIconPillButton(
-                  label: '✦ Style & Effects',
-                  onTap: _openStyleDialog,
-                ),
-                PopupMenuButton<String>(
-                  color: p.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(color: p.border),
+          child: compactKeyboard
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < toolbarItems.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        toolbarItems[i],
+                      ],
+                    ],
                   ),
-                  onSelected: _runClassify,
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'expunged',
-                      child: Text(
-                        'Data Expunged (Lv.5+)',
-                        style: CodexTypography.body(p.danger),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'corrupted',
-                      child: Text(
-                        'Data Corrupted (Lv.5+)',
-                        style: CodexTypography.body(AnomalyClass.cursed.color),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'auto_mask',
-                      child: Text(
-                        'Mask Specific Letters…',
-                        style: CodexTypography.body(p.accent),
-                      ),
-                    ),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.surface.withValues(alpha: 0.86),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: p.border),
-                    ),
-                    child: Text(
-                      '🔒 Classify ▾',
-                      style: CodexTypography.chip(p.textPrimary),
-                    ),
-                  ),
+                )
+              : Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: toolbarItems,
                 ),
-              ],
-              if (widget.onTogglePreview != null)
-                CodexIconPillButton(
-                  label: widget.previewMode ? 'Edit text' : 'Preview Ink',
-                  active: widget.previewMode,
-                  onTap: widget.onTogglePreview!,
-                ),
-            ],
-          ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: compactKeyboard ? 6 : 8),
         if (widget.previewMode)
           CodexSectionCard(
             padding: const EdgeInsets.all(12),
@@ -1597,11 +1672,13 @@ class _ToolbarMenuPill<T> extends StatelessWidget {
     required this.label,
     required this.items,
     required this.onSelected,
+    this.compact = false,
   });
 
   final String label;
   final List<PopupMenuEntry<T>> items;
   final ValueChanged<T> onSelected;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1615,7 +1692,10 @@ class _ToolbarMenuPill<T> extends StatelessWidget {
       onSelected: onSelected,
       itemBuilder: (_) => items,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 11,
+          vertical: compact ? 4 : 6,
+        ),
         decoration: BoxDecoration(
           color: p.surface.withValues(alpha: 0.86),
           borderRadius: BorderRadius.circular(8),
@@ -1624,9 +1704,18 @@ class _ToolbarMenuPill<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: CodexTypography.body(p.textPrimary)),
-            const SizedBox(width: 4),
-            Icon(Icons.arrow_drop_down, size: 16, color: p.textMuted),
+            Text(
+              label,
+              style: compact
+                  ? CodexTypography.chip(p.textPrimary)
+                  : CodexTypography.body(p.textPrimary),
+            ),
+            SizedBox(width: compact ? 2 : 4),
+            Icon(
+              Icons.arrow_drop_down,
+              size: compact ? 14 : 16,
+              color: p.textMuted,
+            ),
           ],
         ),
       ),

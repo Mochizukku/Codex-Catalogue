@@ -5970,6 +5970,436 @@ void main() {
       expect(find.textContaining('[DATA CORRUPTED'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'Reader tutorial appears for new Level 1 user on Dashboard while Author tutorial stays locked until Level 2',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final seekerLevel1 = AppUser(
+        uid: 'u_tut_1',
+        displayName: 'New_Seeker',
+        email: 'seeker@codex.org',
+        role: UserRole.reader,
+        truthPoints: 10,
+        createdAt: DateTime(2026),
+      );
+
+      final sampleStory = Artifact(
+        id: 'art_tut_0',
+        artifactNumber: 0,
+        title: 'The Alpha Prophecies',
+        description: 'A primordial ledger etched onto obsidian leaves.',
+        anomalyClass: AnomalyClass.cursed,
+        anomalyClassLabel: '?',
+        historicalOrigin: '???',
+        discovererPerspective: 'Recovered intact in the lower vaults.',
+        adventurerRecoveryNote: 'Handle with insulated gloves.',
+        clairvoyanceName: 'Oracle Scribe',
+        chapterContent: List.filled(
+          18,
+          'Long arcane chronicle line recounting the First Dawn in detail.',
+        ).join('\n\n'),
+        authorId: 'u_author_0',
+        status: ArtifactStatus.approved,
+        isOfficialCanon: true,
+        upvotes: 2,
+        updatedAt: DateTime(2026),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_reader_tutorial_level1'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(seekerLevel1),
+            ),
+            readerTutorialSeenProvider.overrideWith((ref) => false),
+            authorTutorialSeenProvider.overrideWith((ref) => false),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value([sampleStory]),
+            ),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Step 1: Spotlight on real Artifacts portal card
+      expect(find.text('READER TOUR · 01 · GRAND ARCHIVE'), findsOneWidget);
+      expect(find.text('Choose an Archive Division'), findsOneWidget);
+
+      await tester.tap(find.text('Artifacts'));
+      await tester.pumpAndSettle();
+
+      // Step 2: Search & Filter
+      expect(find.text('READER TOUR · 02 · SEARCH & FILTER'), findsOneWidget);
+      expect(find.text('Search & Filter Entries'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+
+      // Step 3: Spotlight on first story card -> tap the real story card
+      expect(find.text('READER TOUR · 03 · OPEN A STORY'), findsOneWidget);
+      expect(find.text('Tap a Story to Read'), findsOneWidget);
+
+      await tester.tap(find.text('The Alpha Prophecies'));
+      await tester.pumpAndSettle();
+
+      // Step 4: Inside ReaderScreen -> Read through entry
+      expect(find.byType(ReaderScreen), findsOneWidget);
+      expect(find.text('READER TOUR · 04 · FINISH READING'), findsOneWidget);
+      expect(find.text('Read Through the Entry'), findsOneWidget);
+
+      await tester.tap(find.text('Jump to Vote'));
+      await tester.pumpAndSettle();
+
+      // Step 5: Spotlight on Vote & Critique bar -> tap ▲ vote button
+      expect(find.text('READER TOUR · 05 · VOTE & CRITIQUE'), findsOneWidget);
+      expect(find.text('Vote & Critique This Story'), findsOneWidget);
+      expect(find.text('Rate this chapter'), findsOneWidget);
+
+      await tester.tap(find.text('▲'));
+      await tester.pumpAndSettle();
+
+      // Step 6: Popped ReaderScreen back to root tabs -> Vault step
+      expect(find.text('READER TOUR · 06 · PERSONAL VAULT'), findsOneWidget);
+      expect(find.byType(ReaderScreen), findsNothing);
+      expect(find.text('Save Favorites to Vault'), findsOneWidget);
+
+      await tester.tap(find.text('Open Vault'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('READER TOUR · 07 · SANCTUM & SETTINGS'),
+        findsOneWidget,
+      );
+      expect(find.text('Customize Reader & Guides'), findsOneWidget);
+
+      await tester.tap(find.text('Open Sanctum'));
+      await tester.pumpAndSettle();
+      expect(find.text('READER TOUR · 08 · ABOUT US & ORDER'), findsOneWidget);
+      expect(find.text('Discover the Codex Order'), findsOneWidget);
+
+      await tester.tap(find.text('Open About Us'));
+      await tester.pumpAndSettle();
+      expect(find.text('READER TOUR · 09 · TAROT HIERARCHY'), findsOneWidget);
+      expect(find.text('Explore Tarot Ranks & Callings'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('READER TOUR · 10 · LEVEL 2 UNLOCK'), findsOneWidget);
+      expect(find.text('Earn Truth Points for Authorship'), findsOneWidget);
+
+      await tester.tap(find.text('Finish Tour'));
+      await tester.pumpAndSettle();
+
+      // Author tour must NOT appear for Level 1 Seekers
+      expect(find.textContaining('READER TOUR'), findsNothing);
+      expect(find.textContaining('AUTHOR TOUR'), findsNothing);
+      expect(find.text('GRAND ARCHIVE'), findsOneWidget);
+
+      // Archive Hub exposes ? Guide replay button for interactive tour
+      await tester.tap(find.text('? Guide'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose an Archive Division'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+
+      // Sanctum Settings exposes Reader Guide only (no Author Guide at Level 1)
+      await tester.tap(find.text('Sanctum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      final settingsReaderGuide = find.text('Reader & Navigation Guide');
+      await tester.ensureVisible(settingsReaderGuide);
+      await tester.pumpAndSettle();
+      expect(settingsReaderGuide, findsOneWidget);
+      expect(find.text('Author & Entry Guide'), findsNothing);
+
+      // Launching Reader & Navigation Guide from Settings pops Settings & shows Archive
+      await tester.tap(settingsReaderGuide);
+      await tester.pumpAndSettle();
+      expect(find.byType(SanctumSettingsScreen), findsNothing);
+      expect(find.text('READER TOUR · 01 · GRAND ARCHIVE'), findsOneWidget);
+      await tester.tap(find.text('Open Artifacts'));
+      await tester.pumpAndSettle();
+      expect(find.text('ARTIFACTS'), findsOneWidget);
+      expect(find.text('READER TOUR · 02 · SEARCH & FILTER'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Author tutorial appears automatically once user unlocks Level 2 and opens Clairvoyance Studio',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final userController = StreamController<AppUser?>.broadcast();
+      addTearDown(userController.close);
+
+      final level1Seeker = AppUser(
+        uid: 'u_tut_2',
+        displayName: 'Rising_Seeker',
+        email: 'rising@codex.org',
+        role: UserRole.reader,
+        truthPoints: 10,
+        createdAt: DateTime(2026),
+      );
+      final level2Seeker = AppUser(
+        uid: 'u_tut_2',
+        displayName: 'Rising_Seeker',
+        email: 'rising@codex.org',
+        role: UserRole.reader,
+        truthPoints: 25,
+        createdAt: DateTime(2026),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_author_tutorial_unlock'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => userController.stream),
+            readerTutorialSeenProvider.overrideWith((ref) => true),
+            authorTutorialSeenProvider.overrideWith((ref) => false),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      userController.add(level1Seeker);
+      await tester.pumpAndSettle();
+
+      // At Level 1, Author tour is locked & Transcribe shows Level 2 gate
+      expect(find.textContaining('AUTHOR TOUR'), findsNothing);
+      await tester.tap(find.text('Transcribe'));
+      await tester.pumpAndSettle();
+      expect(find.text('INITIATION REQUIRED · LEVEL 2'), findsOneWidget);
+      expect(find.text('? Guide'), findsNothing);
+
+      // Crossing 25 TP unlocks Level 2 -> Interactive Author Tour starts
+      userController.add(level2Seeker);
+      await tester.pumpAndSettle();
+
+      expect(find.text('AUTHOR TOUR · 01 · LEVEL 2 UNLOCKED'), findsOneWidget);
+      expect(find.text('Enter Clairvoyance Studio'), findsOneWidget);
+
+      // Tapping Open Transcribe enters Clairvoyance Studio & highlights queue filters
+      await tester.tap(find.text('Open Transcribe'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 02 · QUEUE FILTERS'), findsOneWidget);
+      expect(find.text('Manage Drafts & Submissions'), findsOneWidget);
+      expect(find.text('CLAIRVOYANCE STUDIO'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 03 · CREATE AN ENTRY'), findsOneWidget);
+      expect(find.text('Launch the Entry Studio'), findsOneWidget);
+
+      // Tapping the real highlighted ＋ New button opens StudioWizardScreen & advances tour
+      await tester.tap(find.text('＋ New'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 04 · DIVISION & IDENTITY'), findsOneWidget);
+      expect(find.text('Choose Division, Class & Era'), findsOneWidget);
+      expect(find.text('NEW TRANSCRIPTION'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 05 · STORYTELLING TOOLS'), findsOneWidget);
+      expect(
+        find.text('Arcane Ink, Classify & Reorder Tools'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('AUTHOR TOUR · 06 · ARTWORK & ATMOSPHERE'),
+        findsOneWidget,
+      );
+      expect(find.text('Relic Art, Backdrops & Memorandums'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 07 · SAVE OR SUBMIT'), findsOneWidget);
+      expect(find.text('Save Drafts or Submit for Council'), findsOneWidget);
+
+      await tester.tap(find.text('Start Writing'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('AUTHOR TOUR'), findsNothing);
+      expect(find.text('NEW TRANSCRIPTION'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('‹ Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('‹ Cancel'));
+      await tester.pumpAndSettle();
+
+      // Transcribe header exposes ? Guide to replay Author Tour inside studio
+      await tester.tap(find.text('? Guide'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUTHOR TOUR · 02 · QUEUE FILTERS'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+
+      // Sanctum Settings now exposes both tutorials for Level 2+
+      await tester.tap(find.text('Sanctum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      final settingsAuthorGuide = find.text('Author & Entry Guide');
+      await tester.ensureVisible(settingsAuthorGuide);
+      await tester.pumpAndSettle();
+      expect(settingsAuthorGuide, findsOneWidget);
+
+      // Launching Author & Entry Guide from Settings pops Settings cleanly
+      await tester.tap(settingsAuthorGuide);
+      await tester.pumpAndSettle();
+      expect(find.byType(SanctumSettingsScreen), findsNothing);
+      expect(find.text('AUTHOR TOUR · 01 · LEVEL 2 UNLOCKED'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'ArtifactCard and ReaderScreen display separated upvote and downvote counts instead of combined net rating',
+    (tester) async {
+      final artStream = StreamController<Artifact?>.broadcast();
+      addTearDown(artStream.close);
+
+      final initialArtifact = _sampleArtifact(
+        id: 'art_votes_sep',
+        number: 0,
+        title: 'The Alpha Prophecies',
+        upvotes: 2,
+        downvotes: 0,
+      );
+      final afterDownvote = initialArtifact.copyWith(upvotes: 2, downvotes: 1);
+
+      final fakeFs = _FakeCouncilFirestoreService();
+      final reader = AppUser(
+        uid: 'u_voter_sep',
+        displayName: 'Critic_Reader',
+        email: 'critic@codex.org',
+        role: UserRole.reader,
+        createdAt: DateTime(2026),
+      );
+
+      // 1. ArtifactCard displays separated ▲ 2 and ▼ 1 counts (not combined +1)
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_sep_card'),
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: Scaffold(
+              body: ArtifactCard(artifact: afterDownvote, onTap: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('▲ 2'), findsOneWidget);
+      expect(find.text('▼ 1'), findsOneWidget);
+      expect(find.text('+1'), findsNothing);
+
+      // 2. ReaderScreen displays separated ▲ 2 and ▼ 0 and updates downvotes independently
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_sep_reader'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith((ref) => Stream.value(reader)),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: StreamBuilder<Artifact?>(
+              stream: artStream.stream,
+              initialData: initialArtifact,
+              builder: (context, snap) =>
+                  ReaderScreen(artifact: snap.data ?? initialArtifact),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('▼'));
+      await tester.pumpAndSettle();
+      expect(find.text('▲ 2'), findsOneWidget);
+      expect(find.text('▼ 0'), findsOneWidget);
+      expect(find.text('+2'), findsNothing);
+
+      await tester.tap(find.text('▼'));
+      artStream.add(afterDownvote);
+      await tester.pumpAndSettle();
+
+      expect(find.text('▲ 2'), findsOneWidget);
+      expect(find.text('▼ 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Mobile fullscreen ChapterComposer moves compact formatting bar below enlarged TextField when keyboard is open',
+    (tester) async {
+      final ctrl = CodexMarkupEditingController();
+      addTearDown(ctrl.dispose);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Widget buildHarness() {
+        return ProviderScope(
+          key: const ValueKey('scope_mobile_kbd'),
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: CodexFullscreenEditorScreen(
+              title: 'DOSSIER ENTRY',
+              subtitle: 'Group of Interest narrative',
+              controller: ctrl,
+              richHeaderLabel: 'Dossier narrative',
+            ),
+          ),
+        );
+      }
+
+      // 1. Keyboard closed: formatting toolbar sits ABOVE TextField and Tip is visible
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpWidget(buildHarness());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Tip: Highlight words and tap'),
+        findsOneWidget,
+      );
+      final formatAbove = tester.getRect(find.text('✦ Format'));
+      final fieldClosed = tester.getRect(find.byType(TextField));
+      expect(formatAbove.bottom, lessThanOrEqualTo(fieldClosed.top));
+
+      // 2. Mobile keyboard open (simulated viewInsets): Tip hidden, compact toolbar moves BELOW TextField
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Tip: Highlight words and tap'),
+        findsNothing,
+      );
+      final formatBelow = tester.getRect(find.text('✦ Format'));
+      final fontBelow = tester.getRect(find.text('Font'));
+      final fieldOpen = tester.getRect(find.byType(TextField));
+      expect(formatBelow.top, greaterThanOrEqualTo(fieldOpen.bottom));
+      expect(fontBelow.top, greaterThanOrEqualTo(fieldOpen.bottom));
+      // Compact horizontal strip keeps options inline & leaves substantial height for typing
+      expect((formatBelow.center.dy - fontBelow.center.dy).abs(), lessThan(4));
+      expect(fieldOpen.height, greaterThan(250));
+    },
+  );
 }
 
 class _FakeCouncilFirestoreService implements FirestoreService {

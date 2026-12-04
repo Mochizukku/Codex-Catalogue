@@ -1,11 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../models/lore_entry.dart';
 import '../../widgets/codex_components.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import 'archive_hub_page.dart';
 import 'artifacts_archive_page.dart';
 import 'lore_division_page.dart';
 
-class ArchiveScreen extends StatefulWidget {
+class ArchiveScreen extends ConsumerStatefulWidget {
   const ArchiveScreen({
     super.key,
     this.onShowLanding,
@@ -16,11 +18,40 @@ class ArchiveScreen extends StatefulWidget {
   final ArchiveDivision? initialDivision;
 
   @override
-  State<ArchiveScreen> createState() => _ArchiveScreenState();
+  ConsumerState<ArchiveScreen> createState() => _ArchiveScreenState();
 }
 
-class _ArchiveScreenState extends State<ArchiveScreen> {
+class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   final _navigatorKey = GlobalKey<NavigatorState>();
+  late final CodexTourController _tour;
+
+  void _popArchiveToHubForTour() {
+    _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+  }
+
+  void _openDivisionForTour(ArchiveDivision division) {
+    _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+    _openDivision(division);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tour = ref.read(codexTourProvider);
+    _tour.onPopArchiveToHub = _popArchiveToHubForTour;
+    _tour.onOpenArchiveDivision = _openDivisionForTour;
+  }
+
+  @override
+  void dispose() {
+    if (_tour.onPopArchiveToHub == _popArchiveToHubForTour) {
+      _tour.onPopArchiveToHub = null;
+    }
+    if (_tour.onOpenArchiveDivision == _openDivisionForTour) {
+      _tour.onOpenArchiveDivision = null;
+    }
+    super.dispose();
+  }
 
   void _openDivision(ArchiveDivision division) {
     _navigatorKey.currentState?.push(_buildArchiveRoute(_pageFor(division)));

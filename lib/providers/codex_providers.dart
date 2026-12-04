@@ -156,6 +156,68 @@ abstract final class CodexAccessibilityPrefs {
   }
 }
 
+final readerTutorialSeenProvider = StateProvider<bool>(
+  (ref) => _CatalogueCache._isTestBinding,
+);
+final authorTutorialSeenProvider = StateProvider<bool>(
+  (ref) => _CatalogueCache._isTestBinding,
+);
+final authorTutorialSyncedUidProvider = StateProvider<String?>(
+  (ref) => _CatalogueCache._isTestBinding ? '__test__' : null,
+);
+
+/// Persists guided tutorial completion flags in SharedPreferences.
+abstract final class CodexTutorialPrefs {
+  static const _kReaderSeenKey = 'codex_reader_tutorial_seen_v1';
+  static const _kAuthorSeenPrefix = 'codex_author_tutorial_seen_v1_';
+
+  static bool get isTestBinding => _CatalogueCache._isTestBinding;
+
+  static Future<void> load(WidgetRef ref) async {
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      ref.read(readerTutorialSeenProvider.notifier).state =
+          prefs.getBool(_kReaderSeenKey) ?? false;
+    } catch (_) {}
+  }
+
+  static Future<void> syncAuthorForUser(WidgetRef ref, String? uid) async {
+    if (_CatalogueCache._isTestBinding) return;
+    if (uid == null || uid.isEmpty) {
+      ref.read(authorTutorialSeenProvider.notifier).state = true;
+      ref.read(authorTutorialSyncedUidProvider.notifier).state = null;
+      return;
+    }
+    var seen = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      seen = prefs.getBool('$_kAuthorSeenPrefix$uid') ?? false;
+    } catch (_) {}
+    ref.read(authorTutorialSeenProvider.notifier).state = seen;
+    ref.read(authorTutorialSyncedUidProvider.notifier).state = uid;
+  }
+
+  static Future<void> markReaderSeen(WidgetRef ref) async {
+    ref.read(readerTutorialSeenProvider.notifier).state = true;
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kReaderSeenKey, true);
+    } catch (_) {}
+  }
+
+  static Future<void> markAuthorSeen(WidgetRef ref, {String? uid}) async {
+    ref.read(authorTutorialSeenProvider.notifier).state = true;
+    if (_CatalogueCache._isTestBinding || uid == null || uid.isEmpty) return;
+    ref.read(authorTutorialSyncedUidProvider.notifier).state = uid;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('$_kAuthorSeenPrefix$uid', true);
+    } catch (_) {}
+  }
+}
+
 final selectedAnomalyClassProvider = StateProvider<String?>((ref) => null);
 final selectedEraProvider = StateProvider<String?>((ref) => null);
 

@@ -10,6 +10,7 @@ import '../../services/auth_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_reading_portal.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import '../auth/auth_screen.dart';
 import '../reader/reader_screen.dart';
 
@@ -35,6 +36,8 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
   final _searchCtrl = TextEditingController();
   String _query = '';
   _ArchiveSort _sort = _ArchiveSort.number;
+  late final CodexTourController _tour;
+  Artifact? _firstVisibleArtifact;
 
   List<Artifact>? _lastSource;
   String? _lastQuery;
@@ -51,16 +54,41 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
   @override
   bool get wantKeepAlive => true;
 
+  bool _openFirstArtifactForTour() {
+    final first = _firstVisibleArtifact;
+    final user = ref.read(currentUserProvider).valueOrNull;
+    if (!mounted || first == null || user == null) return false;
+    _openArtifact(context, first, fromTourButton: true);
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tour = ref.read(codexTourProvider);
+    _tour.onOpenFirstArtifact = _openFirstArtifactForTour;
+  }
+
   @override
   void dispose() {
+    if (_tour.onOpenFirstArtifact == _openFirstArtifactForTour) {
+      _tour.onOpenFirstArtifact = null;
+    }
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  void _openArtifact(BuildContext context, Artifact artifact) {
+  void _openArtifact(
+    BuildContext context,
+    Artifact artifact, {
+    bool fromTourButton = false,
+  }) {
     final user = ref.read(currentUserProvider).valueOrNull;
     final rootNav = Navigator.of(context, rootNavigator: true);
     if (user == null) {
+      if (_tour.isWaitingFor(CodexTourAction.openedStory)) {
+        _tour.dismissTour();
+      }
       showTruthGateDialog(
         context,
         onSignUp: () => rootNav.push(
@@ -79,6 +107,9 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
         builder: (_) => ReaderScreen(artifact: artifact),
       ),
     );
+    if (!fromTourButton) {
+      _tour.notifyAction(CodexTourAction.openedStory);
+    }
     if (ref.read(firebaseReadyProvider)) {
       final fs = ref.read(firestoreServiceProvider);
       final targetUid = user.uid;
@@ -272,6 +303,7 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
           ),
           const SizedBox(height: 14),
           TextField(
+            key: ref.read(codexTourProvider).artifactsSearchBarKey,
             controller: _searchCtrl,
             onChanged: (v) => setState(() => _query = v),
             style: CodexTypography.body(p.textPrimary),
@@ -372,6 +404,7 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
               AsyncData(:final value) => Builder(
                 builder: (context) {
                   final items = _applySearchAndSort(value);
+                  _firstVisibleArtifact = items.isEmpty ? null : items.first;
                   if (items.isEmpty) {
                     return Center(
                       child: ConstrainedBox(
@@ -413,6 +446,7 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
                               ),
                           itemCount: items.length,
                           itemBuilder: (_, i) => ArtifactCard(
+                            key: i == 0 ? _tour.firstArtifactCardKey : null,
                             artifact: items[i],
                             onTap: () => _openArtifact(ctx, items[i]),
                           ),
@@ -424,6 +458,7 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
                         itemCount: items.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (_, i) => ArtifactCard(
+                          key: i == 0 ? _tour.firstArtifactCardKey : null,
                           artifact: items[i],
                           onTap: () => _openArtifact(ctx, items[i]),
                         ),

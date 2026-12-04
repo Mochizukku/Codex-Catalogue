@@ -217,11 +217,13 @@ class CodexIconPillButton extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.active = false,
+    this.compact = false,
   });
 
   final String label;
   final VoidCallback onTap;
   final bool active;
+  final bool compact;
 
   @override
   State<CodexIconPillButton> createState() => _CodexIconPillButtonState();
@@ -241,7 +243,10 @@ class _CodexIconPillButtonState extends State<CodexIconPillButton> {
         onTap: widget.onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.compact ? 8 : 11,
+            vertical: widget.compact ? 4 : 6,
+          ),
           decoration: BoxDecoration(
             color: widget.active
                 ? p.accent
@@ -255,9 +260,13 @@ class _CodexIconPillButtonState extends State<CodexIconPillButton> {
           ),
           child: Text(
             widget.label,
-            style: CodexTypography.body(
-              widget.active ? p.onAccent : p.textPrimary,
-            ),
+            style: (widget.compact
+                ? CodexTypography.chip(
+                    widget.active ? p.onAccent : p.textPrimary,
+                  )
+                : CodexTypography.body(
+                    widget.active ? p.onAccent : p.textPrimary,
+                  )),
           ),
         ),
       ),
@@ -395,16 +404,20 @@ class _ArtifactCardState extends State<ArtifactCard> {
                       Row(
                         children: [
                           Expanded(
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                            child: Row(
                               children: [
-                                Text(
-                                  'Discovered in ${art.historicalOrigin}',
-                                  style: CodexTypography.metadata(p.textMuted),
+                                Flexible(
+                                  child: Text(
+                                    'Discovered in ${art.historicalOrigin}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: CodexTypography.metadata(
+                                      p.textMuted,
+                                    ),
+                                  ),
                                 ),
-                                if (art.isOfficialCanon)
+                                if (art.isOfficialCanon) ...[
+                                  const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,
@@ -420,24 +433,14 @@ class _ArtifactCardState extends State<ArtifactCard> {
                                       style: CodexTypography.badge(p.accent),
                                     ),
                                   ),
+                                ],
                               ],
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.pillSurface,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              art.signedRating,
-                              style: CodexTypography.chip(
-                                art.rating < 0 ? p.danger : p.textMuted,
-                              ),
-                            ),
+                          const SizedBox(width: 8),
+                          CodexVoteCountsPillRow(
+                            upvotes: art.upvotes,
+                            downvotes: art.downvotes,
                           ),
                         ],
                       ),
@@ -449,6 +452,75 @@ class _ArtifactCardState extends State<ArtifactCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Renders separated upvote (`▲`) and downvote (`▼`) count pills so users can
+/// see positive and negative community feedback independently.
+class CodexVoteCountsPillRow extends StatelessWidget {
+  const CodexVoteCountsPillRow({
+    super.key,
+    required this.upvotes,
+    required this.downvotes,
+  });
+
+  final int upvotes;
+  final int downvotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.codex;
+    final upColor = upvotes > 0 ? AnomalyClass.beneficial.color : p.textMuted;
+    final downColor = downvotes > 0 ? p.danger : p.textMuted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _VoteCountBadge(
+          label: '▲ $upvotes',
+          textColor: upColor,
+          backgroundColor: p.pillSurface,
+          borderColor: upvotes > 0
+              ? AnomalyClass.beneficial.color.withValues(alpha: 0.45)
+              : p.border.withValues(alpha: 0.5),
+        ),
+        const SizedBox(width: 6),
+        _VoteCountBadge(
+          label: '▼ $downvotes',
+          textColor: downColor,
+          backgroundColor: p.pillSurface,
+          borderColor: downvotes > 0
+              ? p.danger.withValues(alpha: 0.45)
+              : p.border.withValues(alpha: 0.5),
+        ),
+      ],
+    );
+  }
+}
+
+class _VoteCountBadge extends StatelessWidget {
+  const _VoteCountBadge({
+    required this.label,
+    required this.textColor,
+    required this.backgroundColor,
+    required this.borderColor,
+  });
+
+  final String label;
+  final Color textColor;
+  final Color backgroundColor;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor),
+      ),
+      child: Text(label, style: CodexTypography.chip(textColor)),
     );
   }
 }

@@ -18,6 +18,7 @@ import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_reading_portal.dart';
 import '../../widgets/codex_rich_text.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import '../auth/auth_screen.dart';
 import 'widgets/backdrop_customizer_section.dart';
 import 'widgets/chapter_composer.dart';
@@ -34,6 +35,26 @@ class TranscribeScreen extends ConsumerStatefulWidget {
 
 class _TranscribeScreenState extends ConsumerState<TranscribeScreen> {
   ArtifactStatus? _statusFilter;
+  late final CodexTourController _tour;
+
+  void _openStudioForTour() {
+    if (mounted) _openStudio();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tour = ref.read(codexTourProvider);
+    _tour.onOpenTranscribeStudio = _openStudioForTour;
+  }
+
+  @override
+  void dispose() {
+    if (_tour.onOpenTranscribeStudio == _openStudioForTour) {
+      _tour.onOpenTranscribeStudio = null;
+    }
+    super.dispose();
+  }
 
   Future<void> _deleteDraft({Artifact? artifact, LoreEntry? loreEntry}) async {
     if (!ref.read(firebaseReadyProvider)) return;
@@ -73,6 +94,7 @@ class _TranscribeScreenState extends ConsumerState<TranscribeScreen> {
         ),
       ),
     );
+    ref.read(codexTourProvider).notifyAction(CodexTourAction.openedStudio);
   }
 
   @override
@@ -246,6 +268,14 @@ class _TranscribeScreenState extends ConsumerState<TranscribeScreen> {
                 ),
               ),
               CodexIconPillButton(
+                label: '? Guide',
+                onTap: () => ref
+                    .read(codexTourProvider)
+                    .startAuthorTour(startInsideTranscribe: true),
+              ),
+              const SizedBox(width: 8),
+              CodexIconPillButton(
+                key: ref.read(codexTourProvider).transcribeNewButtonKey,
                 label: '＋ New',
                 active: true,
                 onTap: () => _openStudio(),
@@ -254,6 +284,7 @@ class _TranscribeScreenState extends ConsumerState<TranscribeScreen> {
           ),
           const SizedBox(height: 12),
           SingleChildScrollView(
+            key: ref.read(codexTourProvider).transcribeFilterRowKey,
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -1556,6 +1587,7 @@ class _StudioWizardScreenState extends ConsumerState<StudioWizardScreen> {
           maxLines: 8,
           hintText: 'Briefly describe what is recorded across these logs…',
           textStyle: CodexTypography.body(context.codex.textPrimary),
+          toolbarKey: ref.read(codexTourProvider).studioStoryToolsKey,
           previewMode: _previewSections.contains(ArtifactSection.description),
           onTogglePreview: () => setState(() {
             if (!_previewSections.remove(ArtifactSection.description)) {
@@ -1668,6 +1700,7 @@ class _StudioWizardScreenState extends ConsumerState<StudioWizardScreen> {
                     if (widget.initialArtifact == null &&
                         widget.initialLoreEntry == null) ...[
                       Wrap(
+                        key: ref.read(codexTourProvider).studioDivisionChipsKey,
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -1876,6 +1909,9 @@ class _StudioWizardScreenState extends ConsumerState<StudioWizardScreen> {
                               hintText:
                                   'Concise summary shown in the Archive index…',
                               textStyle: CodexTypography.body(p.textPrimary),
+                              toolbarKey: ref
+                                  .read(codexTourProvider)
+                                  .studioStoryToolsKey,
                               previewMode: _loreSummaryPreview,
                               onTogglePreview: () => setState(
                                 () => _loreSummaryPreview = !_loreSummaryPreview,
@@ -1920,6 +1956,7 @@ class _StudioWizardScreenState extends ConsumerState<StudioWizardScreen> {
                     ],
                     const SizedBox(height: 14),
                     BackdropCustomizerSection(
+                      headerKey: ref.read(codexTourProvider).studioBackdropKey,
                       style: _backdropStyle,
                       titleListenable: _titleCtrl,
                       onChanged: (next) => _backdropStyle = next,
@@ -1967,42 +2004,48 @@ class _StudioWizardScreenState extends ConsumerState<StudioWizardScreen> {
                       ),
                     ],
                     const SizedBox(height: 18),
-                    Row(
+                    Column(
+                      key: ref.read(codexTourProvider).studioSubmitActionsKey,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: CodexButton(
-                            label: 'Cancel',
-                            filled: false,
-                            mutedOutline: true,
-                            onTap: () => Navigator.of(context).pop(),
-                          ),
-                        ),
-                        if (!_isPublishedRevision) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: CodexButton(
-                              label: _savingDraft ? 'Saving...' : 'Save draft',
-                              filled: false,
-                              onTap:
-                                  (_savingDraft || _submitting)
-                                      ? null
-                                      : _saveDraft,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CodexButton(
+                                label: 'Cancel',
+                                filled: false,
+                                mutedOutline: true,
+                                onTap: () => Navigator.of(context).pop(),
+                              ),
                             ),
-                          ),
-                        ],
+                            if (!_isPublishedRevision) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: CodexButton(
+                                  label: _savingDraft ? 'Saving...' : 'Save draft',
+                                  filled: false,
+                                  onTap:
+                                      (_savingDraft || _submitting)
+                                          ? null
+                                          : _saveDraft,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        CodexButton(
+                          label: _submitting
+                              ? 'Submitting...'
+                              : _isPublishedRevision
+                              ? 'Submit revision for review'
+                              : 'Submit for review',
+                          onTap:
+                              (_submitting || _savingDraft)
+                                  ? null
+                                  : _submitForReview,
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 10),
-                    CodexButton(
-                      label: _submitting
-                          ? 'Submitting...'
-                          : _isPublishedRevision
-                          ? 'Submit revision for review'
-                          : 'Submit for review',
-                      onTap:
-                          (_submitting || _savingDraft)
-                              ? null
-                              : _submitForReview,
                     ),
                   ],
                 ),

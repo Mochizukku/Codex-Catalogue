@@ -33,6 +33,7 @@ abstract final class CodexPreloader {
     final isTest = _isTestBinding;
 
     await CodexAccessibilityPrefs.load(ref);
+    await CodexTutorialPrefs.load(ref);
     if (!context.mounted) return;
 
     onProgress(0.15, 'Attuning arcane typography...');

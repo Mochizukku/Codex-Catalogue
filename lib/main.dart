@@ -18,6 +18,7 @@ import 'providers/codex_providers.dart';
 import 'widgets/codex_ambient_shell.dart';
 import 'widgets/codex_components.dart';
 import 'widgets/codex_page_transition.dart';
+import 'widgets/codex_tutorial_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,7 +54,12 @@ class CodexCatalogueApp extends ConsumerWidget {
       builder: (context, child) => CodexRenderModeScope(
         safeMode: safeMode,
         performanceMode: perfMode,
-        child: child ?? const SizedBox.shrink(),
+        child: Stack(
+          children: [
+            child ?? const SizedBox.shrink(),
+            const CodexInteractiveTourOverlay(),
+          ],
+        ),
       ),
       home: const CodexRootGate(),
     );
@@ -84,11 +90,40 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
   bool _showLanding = true;
   int _tabIndex = 0;
   bool _authRouteOpen = false;
+  bool _tutorialSchedulePending = false;
+  late final CodexTourController _tour;
+
+  final _archiveTabKey = GlobalKey();
+  final _transcribeTabKey = GlobalKey();
+
+  void _selectRootTabForTour(int i) {
+    if (mounted) setState(() => _tabIndex = i);
+  }
+
+  void _popToRootForTour() {
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  }
+
+  Future<void> _handleTourCompleted(CodexTourType type) async {
+    if (!mounted) return;
+    switch (type) {
+      case CodexTourType.reader:
+        await CodexTutorialPrefs.markReaderSeen(ref);
+        if (mounted) _schedulePostReaderAuthorCheck();
+      case CodexTourType.author:
+        final current = ref.read(currentUserProvider).valueOrNull;
+        await CodexTutorialPrefs.markAuthorSeen(ref, uid: current?.uid);
+    }
+  }
 
   late final List<Widget> _tabScreens = [
-    ArchiveScreen(onShowLanding: () => setState(() => _showLanding = true)),
+    ArchiveScreen(
+      key: _archiveTabKey,
+      onShowLanding: () => setState(() => _showLanding = true),
+    ),
     VaultScreen(onBrowseArchive: () => setState(() => _tabIndex = 0)),
-    const TranscribeScreen(),
+    TranscribeScreen(key: _transcribeTabKey),
     SanctumScreen(
       onShowLanding: () => setState(() => _showLanding = true),
       onSignedOut: () {
@@ -108,10 +143,23 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _tour = ref.read(codexTourProvider);
+    _tour.onSelectRootTab = _selectRootTabForTour;
+    _tour.onPopReaderIfOpen = _popToRootForTour;
+    _tour.onTourCompleted = _handleTourCompleted;
   }
 
   @override
   void dispose() {
+    if (_tour.onSelectRootTab == _selectRootTabForTour) {
+      _tour.onSelectRootTab = null;
+    }
+    if (_tour.onPopReaderIfOpen == _popToRootForTour) {
+      _tour.onPopReaderIfOpen = null;
+    }
+    if (_tour.onTourCompleted == _handleTourCompleted) {
+      _tour.onTourCompleted = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -169,7 +217,85 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
             reverseDuration: const Duration(milliseconds: 80),
           ),
         )
-        .whenComplete(() => _authRouteOpen = false);
+        .whenComplete(() {
+          if (mounted) {
+            setState(() => _authRouteOpen = false);
+          } else {
+            _authRouteOpen = false;
+          }
+        });
+  }
+
+  void _handleSelectTab(int index) {
+    setState(() => _tabIndex = index);
+    final tour = ref.read(codexTourProvider);
+    switch (index) {
+      case 1:
+        tour.notifyAction(CodexTourAction.selectedVaultTab);
+      case 2:
+        tour.notifyAction(CodexTourAction.selectedTranscribeTab);
+      case 3:
+        tour.notifyAction(CodexTourAction.selectedSanctumTab);
+      case 4:
+        tour.notifyAction(CodexTourAction.selectedAboutTab);
+    }
+  }
+
+  void _maybeScheduleTutorial({
+    required bool readerSeen,
+    required bool authorSeen,
+    required bool authorReady,
+    required AppUser? user,
+  }) {
+    final tour = ref.read(codexTourProvider);
+    if (tour.isActive || _tutorialSchedulePending) return;
+    if (!readerSeen) {
+      _tutorialSchedulePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tutorialSchedulePending = false;
+        if (!mounted) return;
+        final currentTour = ref.read(codexTourProvider);
+        if (currentTour.isActive || ref.read(readerTutorialSeenProvider)) {
+          return;
+        }
+        currentTour.startReaderTour();
+      });
+      return;
+    }
+
+    if (user != null && user.canCreateLogs && authorReady && !authorSeen) {
+      _tutorialSchedulePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tutorialSchedulePending = false;
+        if (!mounted) return;
+        final currentTour = ref.read(codexTourProvider);
+        final current = ref.read(currentUserProvider).valueOrNull;
+        if (currentTour.isActive ||
+            current == null ||
+            !current.canCreateLogs ||
+            ref.read(authorTutorialSeenProvider)) {
+          return;
+        }
+        currentTour.startAuthorTour();
+      });
+    }
+  }
+
+  void _schedulePostReaderAuthorCheck() {
+    final user = ref.read(currentUserProvider).valueOrNull;
+    final authorSeen = ref.read(authorTutorialSeenProvider);
+    final syncedUid = ref.read(authorTutorialSyncedUidProvider);
+    final authorReady =
+        CodexTutorialPrefs.isTestBinding ||
+        (user != null && syncedUid == user.uid);
+    if (user != null && user.canCreateLogs && authorReady && !authorSeen) {
+      _maybeScheduleTutorial(
+        readerSeen: true,
+        authorSeen: authorSeen,
+        authorReady: authorReady,
+        user: user,
+      );
+    }
   }
 
   @override
@@ -219,6 +345,29 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
     final pendingCouncilCount = ref.watch(totalPendingCouncilCountProvider);
     final aboutBadgeCount = (user?.hasPendingBranchChoice ?? false) ? 1 : 0;
 
+    final readerSeen = ref.watch(readerTutorialSeenProvider);
+    final authorSeen = ref.watch(authorTutorialSeenProvider);
+    final syncedAuthorUid = ref.watch(authorTutorialSyncedUidProvider);
+    if (!CodexTutorialPrefs.isTestBinding && user?.uid != syncedAuthorUid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          CodexTutorialPrefs.syncAuthorForUser(ref, user?.uid);
+        }
+      });
+    }
+    final authorReady =
+        CodexTutorialPrefs.isTestBinding ||
+        (user != null && syncedAuthorUid == user.uid);
+    if (!_authRouteOpen) {
+      _maybeScheduleTutorial(
+        readerSeen: readerSeen,
+        authorSeen: authorSeen,
+        authorReady: authorReady,
+        user: user,
+      );
+    }
+
+    final tour = ref.read(codexTourProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 760;
@@ -243,11 +392,12 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
                     children: [
                       _ArcaneNavRail(
                         tabs: _tabs,
+                        tabKeys: tour.navTabKeys,
                         activeIndex: _tabIndex,
                         user: user,
                         sanctumBadgeCount: pendingCouncilCount,
                         aboutBadgeCount: aboutBadgeCount,
-                        onSelect: (i) => setState(() => _tabIndex = i),
+                        onSelect: _handleSelectTab,
                         onLogoTap: () => setState(() => _showLanding = true),
                       ),
                       Expanded(child: content),
@@ -259,10 +409,11 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
               ? null
               : _ArcaneBottomNavBar(
                   tabs: _tabs,
+                  tabKeys: tour.navTabKeys,
                   activeIndex: _tabIndex,
                   sanctumBadgeCount: pendingCouncilCount,
                   aboutBadgeCount: aboutBadgeCount,
-                  onSelect: (i) => setState(() => _tabIndex = i),
+                  onSelect: _handleSelectTab,
                 ),
         );
       },
@@ -472,6 +623,7 @@ class _StartupPreloadVeil extends StatelessWidget {
 class _ArcaneNavRail extends StatelessWidget {
   const _ArcaneNavRail({
     required this.tabs,
+    this.tabKeys,
     required this.activeIndex,
     required this.user,
     required this.sanctumBadgeCount,
@@ -481,6 +633,7 @@ class _ArcaneNavRail extends StatelessWidget {
   });
 
   final List<({String glyph, String label})> tabs;
+  final List<GlobalKey>? tabKeys;
   final int activeIndex;
   final AppUser? user;
   final int sanctumBadgeCount;
@@ -543,6 +696,7 @@ class _ArcaneNavRail extends StatelessWidget {
               const SizedBox(height: 14),
               for (var i = 0; i < tabs.length; i++) ...[
                 _RailNavItem(
+                  key: tabKeys != null && i < tabKeys!.length ? tabKeys![i] : null,
                   glyph: tabs[i].glyph,
                   label: tabs[i].label,
                   active: activeIndex == i,
@@ -595,6 +749,7 @@ class _ArcaneNavRail extends StatelessWidget {
 
 class _RailNavItem extends StatefulWidget {
   const _RailNavItem({
+    super.key,
     required this.glyph,
     required this.label,
     required this.active,
@@ -693,6 +848,7 @@ class _RailNavItemState extends State<_RailNavItem> {
 class _ArcaneBottomNavBar extends StatelessWidget {
   const _ArcaneBottomNavBar({
     required this.tabs,
+    this.tabKeys,
     required this.activeIndex,
     required this.sanctumBadgeCount,
     this.aboutBadgeCount = 0,
@@ -700,6 +856,7 @@ class _ArcaneBottomNavBar extends StatelessWidget {
   });
 
   final List<({String glyph, String label})> tabs;
+  final List<GlobalKey>? tabKeys;
   final int activeIndex;
   final int sanctumBadgeCount;
   final int aboutBadgeCount;
@@ -720,6 +877,7 @@ class _ArcaneBottomNavBar extends StatelessWidget {
         children: [
           for (var i = 0; i < tabs.length; i++)
             _NavTab(
+              tabKey: tabKeys != null && i < tabKeys!.length ? tabKeys![i] : null,
               glyph: tabs[i].glyph,
               label: tabs[i].label,
               active: activeIndex == i,
@@ -739,6 +897,7 @@ class _ArcaneBottomNavBar extends StatelessWidget {
 
 class _NavTab extends StatelessWidget {
   const _NavTab({
+    this.tabKey,
     required this.glyph,
     required this.label,
     required this.active,
@@ -747,6 +906,7 @@ class _NavTab extends StatelessWidget {
     required this.onTap,
   });
 
+  final GlobalKey? tabKey;
   final String glyph;
   final String label;
   final bool active;
@@ -760,6 +920,7 @@ class _NavTab extends StatelessWidget {
     final color = active ? p.accent : p.textMuted;
     return Expanded(
       child: GestureDetector(
+        key: tabKey,
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Column(

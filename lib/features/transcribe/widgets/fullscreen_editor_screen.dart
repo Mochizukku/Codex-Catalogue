@@ -69,6 +69,9 @@ class CodexFullscreenEditorScreen extends StatelessWidget {
             ? controller as CodexMarkupEditingController
             : null;
     final effectiveStyle = textStyle ?? CodexTypography.textArea(p.textPrimary);
+    final compactKeyboard =
+        MediaQuery.viewInsetsOf(context).bottom > 0 &&
+        MediaQuery.sizeOf(context).width < 720;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -78,7 +81,12 @@ class CodexFullscreenEditorScreen extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 880),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  compactKeyboard ? 12 : 16,
+                  compactKeyboard ? 6 : 14,
+                  compactKeyboard ? 12 : 16,
+                  compactKeyboard ? 6 : 16,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -122,11 +130,12 @@ class CodexFullscreenEditorScreen extends StatelessWidget {
                         CodexIconPillButton(
                           label: '⤡ Done',
                           active: true,
+                          compact: compactKeyboard,
                           onTap: () => Navigator.of(context).pop(),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: compactKeyboard ? 6 : 12),
                     Expanded(
                       child: markupCtrl != null
                           ? ChapterComposer(
@@ -135,6 +144,7 @@ class CodexFullscreenEditorScreen extends StatelessWidget {
                               headerLabel:
                                   richHeaderLabel ?? 'Discoverer POV chapter',
                               isFullscreen: true,
+                              compactKeyboard: compactKeyboard,
                             )
                           : CodexSectionCard(
                               padding: const EdgeInsets.all(14),

@@ -6,6 +6,7 @@ import '../../core/theme/codex_tokens.dart';
 import '../../models/lore_entry.dart';
 import '../../providers/codex_providers.dart';
 import '../../widgets/codex_components.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import '../auth/auth_screen.dart';
 
 class ArchiveHubPage extends ConsumerWidget {
@@ -58,6 +59,11 @@ class ArchiveHubPage extends ConsumerWidget {
                   ],
                 ),
               ),
+              CodexIconPillButton(
+                label: '? Guide',
+                onTap: () => ref.read(codexTourProvider).startReaderTour(),
+              ),
+              const SizedBox(width: 8),
               if (user == null)
                 CodexIconPillButton(
                   label: 'Guest · Sign Up',
@@ -88,11 +94,19 @@ class ArchiveHubPage extends ConsumerWidget {
                             children: [
                               Expanded(
                                 child: _DivisionPortalCard(
+                                  key: ref.read(codexTourProvider).artifactsPortalCardKey,
                                   division: divisions[0],
                                   count: ref.watch(
                                     archiveDivisionCountProvider(divisions[0]),
                                   ),
-                                  onTap: () => onOpenDivision(divisions[0]),
+                                  onTap: () {
+                                    onOpenDivision(divisions[0]);
+                                    ref
+                                        .read(codexTourProvider)
+                                        .notifyAction(
+                                          CodexTourAction.openedArtifacts,
+                                        );
+                                  },
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -138,11 +152,23 @@ class ArchiveHubPage extends ConsumerWidget {
                       ] else
                         for (var i = 0; i < divisions.length; i++) ...[
                           _DivisionPortalCard(
+                            key: i == 0
+                                ? ref.read(codexTourProvider).artifactsPortalCardKey
+                                : null,
                             division: divisions[i],
                             count: ref.watch(
                               archiveDivisionCountProvider(divisions[i]),
                             ),
-                            onTap: () => onOpenDivision(divisions[i]),
+                            onTap: () {
+                              onOpenDivision(divisions[i]);
+                              if (i == 0) {
+                                ref
+                                    .read(codexTourProvider)
+                                    .notifyAction(
+                                      CodexTourAction.openedArtifacts,
+                                    );
+                              }
+                            },
                           ),
                           if (i < divisions.length - 1)
                             const SizedBox(height: 12),
@@ -161,6 +187,7 @@ class ArchiveHubPage extends ConsumerWidget {
 
 class _DivisionPortalCard extends StatefulWidget {
   const _DivisionPortalCard({
+    super.key,
     required this.division,
     required this.count,
     required this.onTap,

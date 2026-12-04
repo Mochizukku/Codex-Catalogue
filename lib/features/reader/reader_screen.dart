@@ -17,6 +17,7 @@ import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_memorandums_list.dart';
 import '../../widgets/codex_rich_text.dart';
+import '../../widgets/codex_tutorial_dialog.dart';
 import '../archive/codex_link_navigator.dart';
 import '../transcribe/transcribe_screen.dart';
 
@@ -42,11 +43,44 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Animation<double>? _routeAnim;
   Stream<Artifact?>? _liveArtifactStream;
   final _scrollCtrl = ScrollController();
+  late final CodexTourController _tour;
   late final CodexReadCompletionTracker _completionTracker =
       CodexReadCompletionTracker(
         scrollController: _scrollCtrl,
         onCompleted: _awardReadCompletion,
       );
+
+  @override
+  void initState() {
+    super.initState();
+    _tour = ref.read(codexTourProvider);
+    _scrollCtrl.addListener(_onScrollForTour);
+    _tour.onScrollReaderToEnd = _scrollToBottomForTour;
+  }
+
+  void _onScrollForTour() {
+    if (!_tour.isWaitingFor(CodexTourAction.finishedReading)) return;
+    if (!_scrollCtrl.hasClients) return;
+    final max = _scrollCtrl.position.maxScrollExtent;
+    if (max > 40 && _scrollCtrl.offset >= max - 80) {
+      _tour.notifyAction(CodexTourAction.finishedReading);
+    }
+  }
+
+  void _scrollToBottomForTour() {
+    if (!mounted || !_scrollCtrl.hasClients) return;
+    final max = _scrollCtrl.position.maxScrollExtent;
+    if (max <= 0) return;
+    if (CodexRenderModeScope.isPerformanceMode(context)) {
+      _scrollCtrl.jumpTo(max);
+    } else {
+      _scrollCtrl.animateTo(
+        max,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -105,6 +139,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   void dispose() {
+    if (identical(_tour.onScrollReaderToEnd, _scrollToBottomForTour)) {
+      _tour.onScrollReaderToEnd = null;
+    }
+    _scrollCtrl.removeListener(_onScrollForTour);
     _routeAnim?.removeStatusListener(_onRouteStatus);
     _completionTracker.dispose();
     _scrollCtrl.dispose();
@@ -240,7 +278,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                 ],
                               ),
                               const SizedBox(height: 14),
-                              _DossierHeaderCard(artifact: art),
+                              _DossierHeaderCard(
+                                key: _tour.readerStoryBodyKey,
+                                artifact: art,
+                              ),
                               for (final section in art.sectionOrder)
                                 RepaintBoundary(
                                   child: _OrderedSectionBlock(
@@ -271,6 +312,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                   !widget.previewPendingRevision) ...[
                                 const SizedBox(height: 16),
                                 _VoteBar(
+                                  key: _tour.readerVoteBarKey,
                                   artifact: art,
                                   userId: user?.uid,
                                   enableStream: _routeSettled,
@@ -351,7 +393,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 }
 
 class _DossierHeaderCard extends StatelessWidget {
-  const _DossierHeaderCard({required this.artifact});
+  const _DossierHeaderCard({super.key, required this.artifact});
 
   final Artifact artifact;
 
@@ -714,6 +756,7 @@ class _RelicVisualFrame extends ConsumerWidget {
 
 class _VoteBar extends ConsumerWidget {
   const _VoteBar({
+    super.key,
     required this.artifact,
     this.userId,
     this.enableStream = true,
@@ -776,28 +819,29 @@ class _VoteBar extends ConsumerWidget {
                 CodexIconPillButton(
                   label: '▲',
                   active: myVote == 1,
-                  onTap: () => _submitVote(context, ref, ready, 1),
+                  onTap: () {
+                    _submitVote(context, ref, ready, 1);
+                    ref
+                        .read(codexTourProvider)
+                        .notifyAction(CodexTourAction.votedStory);
+                  },
                 ),
                 const SizedBox(width: 6),
                 CodexIconPillButton(
                   label: '▼',
                   active: myVote == -1,
-                  onTap: () => _submitVote(context, ref, ready, -1),
+                  onTap: () {
+                    _submitVote(context, ref, ready, -1);
+                    ref
+                        .read(codexTourProvider)
+                        .notifyAction(CodexTourAction.votedStory);
+                  },
                 ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-              decoration: BoxDecoration(
-                color: p.pillSurface,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                artifact.signedRating,
-                style: CodexTypography.chip(
-                  artifact.rating < 0 ? p.danger : p.textMuted,
-                ),
-              ),
+            CodexVoteCountsPillRow(
+              upvotes: artifact.upvotes,
+              downvotes: artifact.downvotes,
             ),
           ],
         );
