@@ -13,6 +13,7 @@ import '../../models/lore_entry.dart';
 import '../../providers/codex_providers.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
+import '../../widgets/codex_update_prompt.dart';
 import '../../widgets/floating_runes_overlay.dart';
 import '../archive/codex_link_navigator.dart';
 import 'arcane_backdrop.dart';
@@ -282,6 +283,20 @@ class _LandingScreenState extends ConsumerState<LandingScreen>
                                               context,
                                               ref,
                                             ),
+                                      ),
+                                    ],
+                                    if (ref.watch(codexIsStandaloneProvider) &&
+                                        ref
+                                            .watch(codexAppUpdateProvider)
+                                            .hasUpdate) ...[
+                                      const SizedBox(height: 14),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 460,
+                                        ),
+                                        child: const CodexAppUpdateBanner(
+                                          compact: true,
+                                        ),
                                       ),
                                     ],
                                   ],

@@ -7,6 +7,7 @@ import '../../models/lore_entry.dart';
 import '../../providers/codex_providers.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_tutorial_dialog.dart';
+import '../../widgets/codex_update_prompt.dart';
 import '../auth/auth_screen.dart';
 
 class ArchiveHubPage extends ConsumerWidget {
@@ -87,6 +88,11 @@ class ArchiveHubPage extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (ref.watch(codexIsStandaloneProvider) &&
+                          ref.watch(codexAppUpdateProvider).hasUpdate) ...[
+                        const CodexAppUpdateBanner(),
+                        const SizedBox(height: 14),
+                      ],
                       if (isWide) ...[
                         IntrinsicHeight(
                           child: Row(

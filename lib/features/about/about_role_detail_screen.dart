@@ -686,32 +686,50 @@ class _ThroneGlitchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.codex;
     final violet = AnomalyClass.cursed.color;
+    final safeMode = CodexRenderModeScope.isSafeMode(context);
+    final perfMode = CodexRenderModeScope.isPerformanceMode(context);
 
     return AnimatedBuilder(
       animation: auraAnimation,
       builder: (context, _) {
         final v = auraAnimation.value;
-        final burst = (v > 0.18 && v < 0.24) || (v > 0.72 && v < 0.78);
-        final jitterX = _isWidgetTestBinding
+        final burst =
+            !safeMode &&
+            !perfMode &&
+            ((v > 0.18 && v < 0.24) || (v > 0.72 && v < 0.78));
+        final jitterX = (_isWidgetTestBinding || safeMode || perfMode)
             ? 0.0
             : (burst ? math.sin(v * 90) * 2.4 : math.sin(v * 24) * 0.5);
         final borderColor = Color.lerp(p.danger, violet, v)!;
 
         return CodexSectionCard(
           padding: const EdgeInsets.all(16),
+          showGlow: !perfMode,
           borderColor: borderColor.withValues(alpha: burst ? 0.95 : 0.7),
           glowColor: burst ? p.danger : violet,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: CodexRichText(
-                      content:
-                          '[fx=glitch]ASSIGNED KEEPERS[/fx] · [fx=corrupted,glitch]SEAT X[/fx]',
-                      baseFontSize: 14,
-                      viewerLevelOverride: 0,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        CodexRichText(
+                          content: '[fx=glitch]ASSIGNED KEEPERS[/fx]',
+                          baseFontSize: 13.5,
+                          viewerLevelOverride: 0,
+                        ),
+                        CodexRichText(
+                          content: '[fx=corrupted,glitch]SEAT X[/fx]',
+                          baseFontSize: 13.5,
+                          viewerLevelOverride: 0,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -771,6 +789,7 @@ class _ThroneGlitchCard extends StatelessWidget {
                     ),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
                         width: 42,
@@ -790,38 +809,76 @@ class _ThroneGlitchCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CodexRichText(
-                              content:
-                                  '[fx=expunged,glitch]SOVEREIGN[/fx]  [fx=glitch]THE THRONE[/fx]',
-                              baseFontSize: 13.5,
-                              viewerLevelOverride: 0,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                CodexRichText(
+                                  content: '[fx=expunged,glitch]SOVEREIGN[/fx]',
+                                  baseFontSize: 13.5,
+                                  viewerLevelOverride: 0,
+                                ),
+                                CodexRichText(
+                                  content: '[fx=glitch]THE THRONE[/fx]',
+                                  baseFontSize: 13.5,
+                                  viewerLevelOverride: 0,
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            CodexRichText(
-                              content:
-                                  '[fx=corrupted,glitch]PUPPETEER[/fx] · [fx=expunged]UID-000[/fx]',
-                              baseFontSize: 12,
-                              viewerLevelOverride: 0,
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                CodexRichText(
+                                  content:
+                                      '[fx=corrupted,glitch]PUPPETEER[/fx]',
+                                  baseFontSize: 12,
+                                  viewerLevelOverride: 0,
+                                ),
+                                CodexRichText(
+                                  content: '[fx=expunged]UID-000[/fx]',
+                                  baseFontSize: 12,
+                                  viewerLevelOverride: 0,
+                                ),
+                                CodexRichText(
+                                  content: '[fx=corrupted,glitch]99999[/fx]',
+                                  baseFontSize: 11.5,
+                                  viewerLevelOverride: 0,
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      CodexRichText(
-                        content: '[fx=corrupted,glitch]99999[/fx]',
-                        baseFontSize: 11.5,
-                        viewerLevelOverride: 0,
                       ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 10),
-              CodexRichText(
-                content:
-                    '[fx=expunged]IDENTITY[/fx] · [fx=corrupted,glitch]SIGNAL BREACH[/fx] · [fx=expunged]LEDGER[/fx]',
-                baseFontSize: 11,
-                viewerLevelOverride: 0,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  CodexRichText(
+                    content: '[fx=expunged]IDENTITY[/fx]',
+                    baseFontSize: 11,
+                    viewerLevelOverride: 0,
+                  ),
+                  CodexRichText(
+                    content: '[fx=corrupted,glitch]SIGNAL BREACH[/fx]',
+                    baseFontSize: 11,
+                    viewerLevelOverride: 0,
+                  ),
+                  CodexRichText(
+                    content: '[fx=expunged]LEDGER[/fx]',
+                    baseFontSize: 11,
+                    viewerLevelOverride: 0,
+                  ),
+                ],
               ),
             ],
           ),

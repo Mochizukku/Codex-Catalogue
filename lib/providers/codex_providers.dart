@@ -12,6 +12,7 @@ import '../models/artifact.dart';
 import '../models/hierarchy_roster_entry.dart';
 import '../models/lore_config.dart';
 import '../models/lore_entry.dart';
+import '../services/app_update_service.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/github_image_service.dart';
@@ -20,6 +21,17 @@ import '../services/vault_local_service.dart';
 final firebaseReadyProvider = StateProvider<bool>((ref) => false);
 
 final codexIsWebProvider = Provider<bool>((ref) => kIsWeb);
+final codexIsStandaloneProvider = Provider<bool>(
+  (ref) => !ref.watch(codexIsWebProvider),
+);
+final codexAutoUpdateEnabledProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(codexIsStandaloneProvider) &&
+      !WidgetsBinding.instance.runtimeType.toString().contains('Test'),
+);
+final appUpdateServiceProvider = Provider<CodexAppUpdateService>(
+  (ref) => CodexAppUpdateService(),
+);
 final codexApkDownloaderProvider = Provider<bool Function()>(
   (ref) => triggerCodexApkDownload,
 );
@@ -557,3 +569,170 @@ abstract final class _CatalogueCache {
     } catch (_) {}
   }
 }
+
+@immutable
+class CodexAppUpdateState {
+  const CodexAppUpdateState({
+    this.installedVersion = const CodexAppVersion(
+      versionName: kCodexFallbackAppVersion,
+      buildNumber: kCodexFallbackBuildNumber,
+    ),
+    this.availableRelease,
+    this.checking = false,
+    this.hasChecked = false,
+    this.downloading = false,
+    this.downloadProgress,
+    this.receivedBytes = 0,
+    this.totalBytes,
+    this.errorMessage,
+    this.lastOutcome,
+    this.promptDismissedThisSession = false,
+  });
+
+  final CodexAppVersion installedVersion;
+  final CodexAppRelease? availableRelease;
+  final bool checking;
+  final bool hasChecked;
+  final bool downloading;
+  final double? downloadProgress;
+  final int receivedBytes;
+  final int? totalBytes;
+  final String? errorMessage;
+  final CodexUpdateInstallOutcome? lastOutcome;
+  final bool promptDismissedThisSession;
+
+  bool get hasUpdate => availableRelease != null;
+
+  bool get shouldShowFrontPrompt =>
+      availableRelease != null && !promptDismissedThisSession;
+
+  CodexAppUpdateState copyWith({
+    CodexAppVersion? installedVersion,
+    CodexAppRelease? availableRelease,
+    bool clearAvailableRelease = false,
+    bool? checking,
+    bool? hasChecked,
+    bool? downloading,
+    double? downloadProgress,
+    bool clearDownloadProgress = false,
+    int? receivedBytes,
+    int? totalBytes,
+    bool clearTotalBytes = false,
+    String? errorMessage,
+    bool clearErrorMessage = false,
+    CodexUpdateInstallOutcome? lastOutcome,
+    bool clearLastOutcome = false,
+    bool? promptDismissedThisSession,
+  }) {
+    return CodexAppUpdateState(
+      installedVersion: installedVersion ?? this.installedVersion,
+      availableRelease: clearAvailableRelease
+          ? null
+          : (availableRelease ?? this.availableRelease),
+      checking: checking ?? this.checking,
+      hasChecked: hasChecked ?? this.hasChecked,
+      downloading: downloading ?? this.downloading,
+      downloadProgress: clearDownloadProgress
+          ? null
+          : (downloadProgress ?? this.downloadProgress),
+      receivedBytes: receivedBytes ?? this.receivedBytes,
+      totalBytes: clearTotalBytes ? null : (totalBytes ?? this.totalBytes),
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
+      lastOutcome: clearLastOutcome ? null : (lastOutcome ?? this.lastOutcome),
+      promptDismissedThisSession:
+          promptDismissedThisSession ?? this.promptDismissedThisSession,
+    );
+  }
+}
+
+class CodexAppUpdateController extends StateNotifier<CodexAppUpdateState> {
+  CodexAppUpdateController(this._service) : super(const CodexAppUpdateState());
+
+  final CodexAppUpdateService _service;
+
+  Future<void> checkForUpdate({bool manual = false}) async {
+    if (state.checking || state.downloading) return;
+    state = state.copyWith(
+      checking: true,
+      clearErrorMessage: true,
+      clearLastOutcome: true,
+    );
+
+    try {
+      final installed = await _service.getInstalledVersion();
+      final release = await _service.checkForUpdate(rethrowErrors: manual);
+      if (!mounted) return;
+      state = state.copyWith(
+        installedVersion: installed,
+        availableRelease: release,
+        clearAvailableRelease: release == null,
+        checking: false,
+        hasChecked: true,
+        promptDismissedThisSession:
+            manual ? false : state.promptDismissedThisSession,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        checking: false,
+        hasChecked: true,
+        errorMessage: manual ? 'Could not check updates: $e' : null,
+      );
+    }
+  }
+
+  void dismissFrontPrompt() {
+    state = state.copyWith(promptDismissedThisSession: true);
+  }
+
+  Future<CodexUpdateInstallResult?> downloadAndInstall() async {
+    final release = state.availableRelease;
+    if (release == null || state.downloading) return null;
+
+    state = state.copyWith(
+      downloading: true,
+      downloadProgress: 0.0,
+      receivedBytes: 0,
+      totalBytes: release.assetSizeBytes,
+      clearErrorMessage: true,
+      clearLastOutcome: true,
+    );
+
+    final result = await _service.downloadAndInstallUpdate(
+      release,
+      onProgress: (progress, received, total) {
+        if (!mounted) return;
+        state = state.copyWith(
+          downloadProgress: progress,
+          receivedBytes: received,
+          totalBytes: total ?? release.assetSizeBytes,
+        );
+      },
+    );
+
+    if (!mounted) return result;
+    state = state.copyWith(
+      downloading: false,
+      clearDownloadProgress: !result.succeeded,
+      downloadProgress: result.succeeded ? 1.0 : null,
+      lastOutcome: result.outcome,
+      errorMessage: result.errorMessage,
+      clearErrorMessage: result.succeeded,
+    );
+    return result;
+  }
+
+  Future<bool> openReleasePage() async {
+    final url =
+        state.availableRelease?.releasePageUrl ?? kCodexGithubReleasesPageUrl;
+    return _service.openExternalUrl(url);
+  }
+}
+
+final codexAppUpdateProvider =
+    StateNotifierProvider<CodexAppUpdateController, CodexAppUpdateState>(
+      (ref) => CodexAppUpdateController(ref.watch(appUpdateServiceProvider)),
+    );
+

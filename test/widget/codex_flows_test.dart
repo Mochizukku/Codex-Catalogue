@@ -39,18 +39,22 @@ import 'package:codex_catalouge/models/hierarchy_roster_entry.dart';
 import 'package:codex_catalouge/models/lore_entry.dart';
 import 'package:codex_catalouge/widgets/codex_rich_text.dart';
 import 'package:codex_catalouge/providers/codex_providers.dart';
+import 'package:codex_catalouge/services/app_update_service.dart';
 import 'package:codex_catalouge/services/auth_service.dart';
 import 'package:codex_catalouge/services/firestore_service.dart';
 import 'package:codex_catalouge/widgets/codex_ambient_shell.dart';
 import 'package:codex_catalouge/widgets/codex_components.dart';
 import 'package:codex_catalouge/widgets/codex_page_transition.dart';
 import 'package:codex_catalouge/widgets/codex_reading_portal.dart';
+import 'package:codex_catalouge/widgets/codex_update_prompt.dart';
 import 'package:codex_catalouge/widgets/floating_runes_overlay.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthService implements AuthService {
@@ -4365,7 +4369,11 @@ void main() {
       expect(find.text('✦ 320 TP'), findsOneWidget);
       expect(find.text('Solon'), findsNothing);
 
-      // ARCANA X (???) renders 1 glitching Throne entry with [DATA EXPUNGED] & [DATA CORRUPTED]
+      // ARCANA X (???) renders 1 glitching Throne entry cleanly at mobile width without orphan dots
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         ProviderScope(
           key: const ValueKey('scope_assigned_mystery'),
@@ -4388,8 +4396,11 @@ void main() {
       expect(find.text('1'), findsOneWidget);
       expect(find.textContaining('[DATA EXPUNGED]'), findsAtLeastNWidgets(2));
       expect(find.textContaining('[DATA CORRUPTED'), findsAtLeastNWidgets(2));
+      expect(find.text('THE THRONE'), findsOneWidget);
+      expect(find.text('ASSIGNED KEEPERS'), findsOneWidget);
       expect(find.text('Vespera'), findsNothing);
       expect(find.text('ThirdTempest'), findsNothing);
+      tester.view.reset();
 
       // Admin also sees other Level 5 users from allUsersProvider even if hierarchy_roster fails
       final promotedFromCouncil = AppUser(
@@ -6470,6 +6481,103 @@ void main() {
       await tester.tap(dashboardBtn);
       await tester.pumpAndSettle();
       expect(downloadCalls, 2);
+    },
+  );
+
+  testWidgets(
+    'Standalone app surfaces front update notification dialog and banners for newer GitHub release and downloads directly',
+    (tester) async {
+      final downloadedUrls = <String>[];
+      final fakeClient = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'tag_name': 'v1.3.0',
+            'name': 'Codex v1.3.0',
+            'body': 'Direct APK auto-update support.',
+            'html_url':
+                'https://github.com/Mochizukku/Codex-Catalogue/releases/tag/v1.3.0',
+            'draft': false,
+            'assets': [
+              {
+                'name': 'app-release.apk',
+                'browser_download_url':
+                    'https://github.com/Mochizukku/Codex-Catalogue/releases/download/v1.3.0/app-release.apk',
+                'size': 20971520,
+              },
+            ],
+          }),
+          200,
+        ),
+      );
+
+      final fakeService = CodexAppUpdateService(
+        client: fakeClient,
+        versionReader: () async =>
+            const CodexAppVersion(versionName: '1.0.0', buildNumber: 1),
+        customDownloadRunner: (release, {onProgress}) async {
+          downloadedUrls.add(release.apkDownloadUrl);
+          onProgress?.call(0.5, 1024, 2048);
+          onProgress?.call(1.0, 2048, 2048);
+          return const CodexUpdateInstallResult(
+            outcome: CodexUpdateInstallOutcome.installerLaunched,
+            filePath: '/tmp/app-release.apk',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_standalone_update'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(null)),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            codexIsWebProvider.overrideWithValue(false),
+            codexAutoUpdateEnabledProvider.overrideWithValue(true),
+            appUpdateServiceProvider.overrideWithValue(fakeService),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Front modal notification appears immediately with direct download action.
+      expect(find.byType(CodexAppUpdateDialog), findsOneWidget);
+      expect(find.text('NEW CODEX UPDATE'), findsOneWidget);
+      expect(find.text('Codex v1.3.0'), findsOneWidget);
+      expect(find.text('⇩ Download & Update'), findsOneWidget);
+
+      await tester.tap(find.text('⇩ Download & Update'));
+      await tester.pumpAndSettle();
+      expect(downloadedUrls, hasLength(1));
+      expect(
+        downloadedUrls.first,
+        'https://github.com/Mochizukku/Codex-Catalogue/releases/download/v1.3.0/app-release.apk',
+      );
+      expect(
+        find.text(
+          'Package downloaded — confirm installation on your device prompt.',
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping Later dismisses the dialog while keeping front banner on Landing & Dashboard.
+      await tester.tap(find.text('Later'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CodexAppUpdateDialog), findsNothing);
+      expect(find.text('Update Available (v1.3.0)'), findsOneWidget);
+
+      // Navigate into Dashboard -> ArchiveHubPage shows update banner at the front.
+      await tester.ensureVisible(find.text('Browse the Grand Archive'));
+      await tester.tap(find.text('Browse the Grand Archive'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Available (v1.3.0)'), findsOneWidget);
+
+      await tester.tap(find.text('⇩ Download Update'));
+      await tester.pumpAndSettle();
+      expect(downloadedUrls, hasLength(2));
     },
   );
 }

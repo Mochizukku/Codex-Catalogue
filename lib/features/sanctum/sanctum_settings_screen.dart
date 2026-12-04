@@ -9,6 +9,7 @@ import '../../services/github_image_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_tutorial_dialog.dart';
+import '../../widgets/codex_update_prompt.dart';
 
 Future<String?> showEditDisplayNameDialog(
   BuildContext context,
@@ -451,6 +452,10 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                     if (ref.watch(codexIsWebProvider)) ...[
                       const SizedBox(height: 14),
                       const CodexMobileDownloadCard(),
+                    ],
+                    if (ref.watch(codexIsStandaloneProvider)) ...[
+                      const SizedBox(height: 14),
+                      const CodexAppVersionSettingsCard(),
                     ],
                     if (user != null) ...[
                       const SizedBox(height: 14),
