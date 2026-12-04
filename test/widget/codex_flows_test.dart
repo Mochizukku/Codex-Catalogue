@@ -117,6 +117,55 @@ class _FakeAuthService implements AuthService {
   }
 }
 
+class _FakeAuthService implements AuthService {
+  _FakeAuthService({this.onSignUp});
+
+  final Future<AppUser> Function({
+    required String email,
+    required String password,
+    required String displayName,
+  })?
+  onSignUp;
+
+  @override
+  User? get currentFirebaseUser => null;
+
+  @override
+  Stream<User?> get authStateChanges => Stream.value(null);
+
+  @override
+  Stream<AppUser?> watchCurrentUser() => Stream.value(null);
+
+  @override
+  Future<AppUser> signUp({
+    required String email,
+    required String password,
+    required String displayName,
+  }) {
+    if (onSignUp != null) {
+      return onSignUp!(
+        email: email,
+        password: password,
+        displayName: displayName,
+      );
+    }
+    return Future.value(
+      AppUser(
+        uid: 'u_new',
+        displayName: displayName,
+        email: email,
+        createdAt: DateTime(2026),
+      ),
+    );
+  }
+
+  @override
+  Future<void> signIn({required String email, required String password}) async {}
+
+  @override
+  Future<void> signOut() async {}
+}
+
 Artifact _sampleArtifact({
   String id = 'art_0417',
   int number = 417,

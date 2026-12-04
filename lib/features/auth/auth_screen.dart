@@ -132,27 +132,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         );
       } else {
         await auth.signIn(email: email, password: pass);
-        if (!mounted) return;
-        showCodexToast(context, 'Welcome back, Seer');
-        showSanctumAwakeningTransition(
-          context,
-          onEnterDashboard: () {
-            if (!mounted) return;
-            if (widget.onSuccess != null) {
-              widget.onSuccess!();
-            } else {
-              setState(() => _busy = false);
-              Navigator.of(context).maybePop();
-            }
-          },
-        );
+      }
+      if (!mounted) return;
+      showCodexToast(
+        context,
+        isSignUp ? 'The Mark of Codex granted' : 'Welcome back, Seer',
+      );
+      if (widget.onSuccess != null) {
+        widget.onSuccess!();
+      } else {
+        Navigator.of(context).maybePop();
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = AuthService.formatAuthError(e);
-        _busy = false;
-      });
+      setState(() => _error = AuthService.formatAuthError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
