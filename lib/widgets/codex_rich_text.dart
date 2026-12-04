@@ -78,6 +78,9 @@ class CodexRichText extends StatefulWidget {
     this.onLinkTap,
     this.paragraphSpacing = 12,
     this.viewerLevelOverride,
+    this.maxLines,
+    this.baseColorOverride,
+    this.maxScaleFactor,
   });
 
   final String content;
@@ -85,6 +88,9 @@ class CodexRichText extends StatefulWidget {
   final ValueChanged<CodexLogLink>? onLinkTap;
   final double paragraphSpacing;
   final int? viewerLevelOverride;
+  final int? maxLines;
+  final Color? baseColorOverride;
+  final double? maxScaleFactor;
 
   @override
   State<CodexRichText> createState() => _CodexRichTextState();
@@ -112,6 +118,7 @@ class _CodexRichTextState extends State<CodexRichText>
   double? _cachedBaseSize;
   Color? _cachedPrimaryColor;
   Color? _cachedAccentColor;
+  double? _cachedMaxScale;
   List<List<TextStyle>> _cachedSegmentStyles = const [];
 
   @override
@@ -242,17 +249,20 @@ class _CodexRichTextState extends State<CodexRichText>
   }
 
   void _ensureStylesResolved(CodexPalette p) {
+    final primary = widget.baseColorOverride ?? p.textPrimary;
     if (_cachedMode == p.mode &&
         _cachedBaseSize == widget.baseFontSize &&
-        _cachedPrimaryColor == p.textPrimary &&
+        _cachedPrimaryColor == primary &&
         _cachedAccentColor == p.accent &&
+        _cachedMaxScale == widget.maxScaleFactor &&
         _cachedSegmentStyles.length == _cachedParagraphs.length) {
       return;
     }
     _cachedMode = p.mode;
     _cachedBaseSize = widget.baseFontSize;
-    _cachedPrimaryColor = p.textPrimary;
+    _cachedPrimaryColor = primary;
     _cachedAccentColor = p.accent;
+    _cachedMaxScale = widget.maxScaleFactor;
     _cachedSegmentStyles = [
       for (final para in _cachedParagraphs)
         [
@@ -263,8 +273,13 @@ class _CodexRichTextState extends State<CodexRichText>
 
   TextStyle _resolveSegmentStyle(CodexStyledSegment seg, CodexPalette p) {
     final font = seg.font ?? CodexFontFamily.garamond;
-    final scaledSize = widget.baseFontSize * (seg.scale?.factor ?? 1.0);
-    final baseColor = seg.color ?? (seg.link != null ? p.accent : p.textPrimary);
+    var factor = seg.scale?.factor ?? 1.0;
+    if (widget.maxScaleFactor != null && factor > widget.maxScaleFactor!) {
+      factor = widget.maxScaleFactor!;
+    }
+    final scaledSize = widget.baseFontSize * factor;
+    final defaultColor = widget.baseColorOverride ?? p.textPrimary;
+    final baseColor = seg.color ?? (seg.link != null ? p.accent : defaultColor);
     var style = font.toTextStyle(baseColor, fontSize: scaledSize);
 
     if (seg.effects.contains(CodexTextEffect.bold)) {
@@ -458,35 +473,58 @@ class _CodexRichTextState extends State<CodexRichText>
       widget.baseFontSize * 1.55,
     );
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_leadingBlankLines > 0)
-          SizedBox(height: blankLineHeight * _leadingBlankLines),
-        for (var i = 0; i < _cachedParagraphs.length; i++) ...[
-          Text.rich(
-            TextSpan(
-              children: [
-                for (var j = 0; j < _cachedParagraphs[i].segments.length; j++)
-                  _buildSpan(
-                    _cachedParagraphs[i].segments[j],
-                    _cachedSegmentStyles[i][j],
-                    p,
-                    viewerLevel: viewerLevel,
-                  ),
-              ],
+    final Widget body;
+    if (widget.maxLines != null) {
+      final compactSpans = <InlineSpan>[];
+      for (var i = 0; i < _cachedParagraphs.length; i++) {
+        if (i > 0) compactSpans.add(const TextSpan(text: ' '));
+        for (var j = 0; j < _cachedParagraphs[i].segments.length; j++) {
+          compactSpans.add(
+            _buildSpan(
+              _cachedParagraphs[i].segments[j],
+              _cachedSegmentStyles[i][j],
+              p,
+              viewerLevel: viewerLevel,
             ),
-          ),
-          if (i < _cachedParagraphs.length - 1 &&
-              _cachedParagraphs[i].blankLinesAfter > 0)
-            SizedBox(
-              height: blankLineHeight * _cachedParagraphs[i].blankLinesAfter,
+          );
+        }
+      }
+      body = Text.rich(
+        TextSpan(children: compactSpans),
+        maxLines: widget.maxLines,
+        overflow: TextOverflow.ellipsis,
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_leadingBlankLines > 0)
+            SizedBox(height: blankLineHeight * _leadingBlankLines),
+          for (var i = 0; i < _cachedParagraphs.length; i++) ...[
+            Text.rich(
+              TextSpan(
+                children: [
+                  for (var j = 0; j < _cachedParagraphs[i].segments.length; j++)
+                    _buildSpan(
+                      _cachedParagraphs[i].segments[j],
+                      _cachedSegmentStyles[i][j],
+                      p,
+                      viewerLevel: viewerLevel,
+                    ),
+                ],
+              ),
             ),
+            if (i < _cachedParagraphs.length - 1 &&
+                _cachedParagraphs[i].blankLinesAfter > 0)
+              SizedBox(
+                height: blankLineHeight * _cachedParagraphs[i].blankLinesAfter,
+              ),
+          ],
+          if (_trailingBlankLines > 0)
+            SizedBox(height: blankLineHeight * _trailingBlankLines),
         ],
-        if (_trailingBlankLines > 0)
-          SizedBox(height: blankLineHeight * _trailingBlankLines),
-      ],
-    );
+      );
+    }
 
     if (!_hasAnimatedEffects) return body;
 

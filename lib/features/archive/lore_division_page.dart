@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../core/markup/codex_markup.dart';
 import '../../core/theme/codex_theme.dart';
 import '../../core/theme/codex_tokens.dart';
 import '../../models/app_user.dart';
@@ -11,6 +10,7 @@ import '../../services/auth_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_reading_portal.dart';
+import '../../widgets/codex_rich_text.dart';
 import '../auth/auth_screen.dart';
 import 'lore_entry_detail_screen.dart';
 
@@ -289,7 +289,7 @@ class _LoreDivisionPageState extends ConsumerState<LoreDivisionPage>
                                             crossAxisCount: 2,
                                             mainAxisSpacing: 12,
                                             crossAxisSpacing: 12,
-                                            mainAxisExtent: 196,
+                                            mainAxisExtent: 204,
                                           ),
                                       itemCount: items.length,
                                       itemBuilder: (_, i) => _LoreEntryCard(
@@ -457,21 +457,23 @@ class _LoreEntryCardState extends State<_LoreEntryCard> {
                         style: CodexTypography.cardTitle(p.textPrimary),
                       ),
                       const SizedBox(height: 5),
-                      Text(
-                        CodexMarkup.stripTags(entry.summary),
+                      CodexRichText(
+                        content: entry.summary,
+                        baseFontSize: 13,
+                        baseColorOverride: p.textMuted,
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: CodexTypography.body(p.textMuted),
+                        maxScaleFactor: 1.18,
                       ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              entry.originOrDomain,
+                            child: CodexRichText(
+                              content: entry.originOrDomain,
+                              baseFontSize: 11.5,
+                              baseColorOverride: p.textMuted,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: CodexTypography.metadata(p.textMuted),
+                              maxScaleFactor: 1.12,
                             ),
                           ),
                           if (entry.isOfficialCanon) ...[

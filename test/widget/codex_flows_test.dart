@@ -6633,6 +6633,112 @@ void main() {
       expect(find.text('Cleaned stray markup tags.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'CouncilScreen auto-focuses non-empty pending division and LoreDivisionPage renders CodexMarkup effects on cards',
+    (tester) async {
+      final pendingEntity = LoreEntry(
+        id: 'pend_ent_card',
+        division: ArchiveDivision.entities,
+        entryCode: 'ENT-PENDING',
+        title: 'Praeteritus?',
+        classification: '?',
+        originOrDomain: '[size=xl][fx=corrupted]Null[/fx][/size]',
+        summary: '[fx=glitch]Unlisted echo[/fx]',
+        dossierContent: 'Full entity log.',
+        status: ArtifactStatus.pending,
+        updatedAt: DateTime(2026),
+      );
+
+      final admin = AppUser(
+        uid: 'u_overseer_council',
+        displayName: 'ThirdTempest',
+        email: 'overseer@codex.org',
+        role: UserRole.admin,
+        assignedLevel: 5,
+        createdAt: DateTime(2026),
+      );
+
+      // 1. CouncilScreen opens straight into Entities (1) when Artifacts pending == 0
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_council_autofocus'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(admin)),
+            pendingArtifactsProvider.overrideWith((ref) => Stream.value(const [])),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            for (final div in const [
+              ArchiveDivision.realms,
+              ArchiveDivision.groupsOfInterest,
+            ]) ...[
+              pendingLoreEntriesProvider(div)
+                  .overrideWith((ref) => Stream.value(const [])),
+              liveApprovedLoreEntriesProvider(div)
+                  .overrideWith((ref) => Stream.value(const [])),
+            ],
+            pendingLoreEntriesProvider(ArchiveDivision.entities)
+                .overrideWith((ref) => Stream.value([pendingEntity])),
+            liveApprovedLoreEntriesProvider(ArchiveDivision.entities)
+                .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: const CouncilScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Praeteritus?'), findsOneWidget);
+      expect(find.text('Pending (1)'), findsOneWidget);
+
+      // Switching back to empty Artifacts offers quick jump pill to Entities (1)
+      await tester.tap(find.textContaining('Artifacts'));
+      await tester.pumpAndSettle();
+      expect(find.text('No pending submissions.'), findsOneWidget);
+      expect(find.text('Pending submissions in other divisions:'), findsOneWidget);
+      expect(find.widgetWithText(CodexChip, '◈ Entities (1)'), findsAtLeastNWidgets(1));
+
+      // 2. LoreDivisionPage cards render CodexMarkup effects instead of raw tags
+      final approvedRealm = testLore(
+        id: 'pub_rlm_fx',
+        division: ArchiveDivision.realms,
+        number: 0,
+        title: 'Void of Reality',
+        classification: '???',
+        origin:
+            '[size=xl][color=#A679CF][fx=bold,spaced,glitch,flicker]Anywhere[/fx][/color][/size]',
+      ).copyWith(summary: '[fx=corrupted]Hidden Summary[/fx]');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_lore_card_fx'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(admin)),
+            loreDivisionEntriesProvider(ArchiveDivision.realms)
+                .overrideWith((ref) => Stream.value([approvedRealm])),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: const Scaffold(
+              body: LoreDivisionPage(division: ArchiveDivision.realms),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Void of Reality'), findsOneWidget);
+      expect(find.textContaining('[size=xl]', findRichText: true), findsNothing);
+      expect(find.textContaining('[fx=corrupted]', findRichText: true), findsNothing);
+      expect(find.textContaining('[DATA CORRUPTED'), findsOneWidget);
+      expect(find.text('Anywhere'), findsOneWidget);
+    },
+  );
 }
 
 class _FakeCouncilFirestoreService implements FirestoreService {

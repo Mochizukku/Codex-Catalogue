@@ -7,6 +7,7 @@ import '../providers/codex_providers.dart';
 import 'codex_ambient_shell.dart';
 import '../models/artifact.dart';
 import 'codex_page_transition.dart';
+import 'codex_rich_text.dart';
 
 /// Builds a cached arcane book-page-turn route with 3D leaf unfold, runic
 /// seam sweep, and RepaintBoundary/TickerMode optimization.
@@ -409,13 +410,13 @@ class _ArtifactCardState extends State<ArtifactCard> {
                             child: Row(
                               children: [
                                 Flexible(
-                                  child: Text(
-                                    'Discovered in ${art.historicalOrigin}',
+                                  child: CodexRichText(
+                                    content:
+                                        'Discovered in ${art.historicalOrigin}',
+                                    baseFontSize: 11.5,
+                                    baseColorOverride: p.textMuted,
                                     maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: CodexTypography.metadata(
-                                      p.textMuted,
-                                    ),
+                                    maxScaleFactor: 1.12,
                                   ),
                                 ),
                                 if (art.isOfficialCanon) ...[

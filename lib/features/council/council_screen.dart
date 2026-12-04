@@ -38,6 +38,8 @@ class _CouncilScreenState extends ConsumerState<CouncilScreen> {
   bool _importantLore = false;
   String? _actionError;
   bool _busy = false;
+  bool _userChangedDivision = false;
+  bool _autoFocusedPending = false;
 
   @override
   void initState() {
@@ -53,6 +55,7 @@ class _CouncilScreenState extends ConsumerState<CouncilScreen> {
   }
 
   void _switchDivision(ArchiveDivision next) {
+    _userChangedDivision = true;
     if (_division == next) return;
     setState(() {
       _division = next;
@@ -429,6 +432,31 @@ class _CouncilScreenState extends ConsumerState<CouncilScreen> {
         ? const <_CouncilItem>[]
         : (publishedAsync.valueOrNull ?? const <_CouncilItem>[]);
     final activeAsync = _tab == 0 ? pendingAsync : publishedAsync;
+    if (!_autoFocusedPending &&
+        !_userChangedDivision &&
+        _tab == 0 &&
+        pending.isEmpty &&
+        !pendingAsync.isLoading) {
+      ArchiveDivision? firstWithPending;
+      for (final div in ArchiveDivision.values) {
+        if (_divisionPendingCount(div) > 0) {
+          firstWithPending = div;
+          break;
+        }
+      }
+      if (firstWithPending != null && firstWithPending != _division) {
+        _autoFocusedPending = true;
+        final targetDiv = firstWithPending;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_userChangedDivision) {
+            setState(() {
+              _division = targetDiv;
+              _selectedId = null;
+            });
+          }
+        });
+      }
+    }
     final isArtifacts = _division == ArchiveDivision.artifacts;
     final numberFieldLabel = isArtifacts
         ? 'Official artifact number'
@@ -614,12 +642,54 @@ class _CouncilScreenState extends ConsumerState<CouncilScreen> {
                           builder: (context) {
                             final items = _tab == 0 ? pending : published;
                             if (items.isEmpty) {
+                              final otherPending = _tab == 0
+                                  ? [
+                                      for (final div in ArchiveDivision.values)
+                                        if (div != _division &&
+                                            _divisionPendingCount(div) > 0)
+                                          (
+                                            div: div,
+                                            count: _divisionPendingCount(div),
+                                          ),
+                                    ]
+                                  : const <({ArchiveDivision div, int count})>[];
                               return Center(
-                                child: Text(
-                                  _tab == 0
-                                      ? 'No pending ${isArtifacts ? 'submissions' : '${_division.label.toLowerCase()} dossiers'}.'
-                                      : 'No published ${isArtifacts ? 'artifacts' : _division.pluralNoun.toLowerCase()}.',
-                                  style: CodexTypography.body(p.textMuted),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _tab == 0
+                                          ? 'No pending ${isArtifacts ? 'submissions' : '${_division.label.toLowerCase()} dossiers'}.'
+                                          : 'No published ${isArtifacts ? 'artifacts' : _division.pluralNoun.toLowerCase()}.',
+                                      style: CodexTypography.body(p.textMuted),
+                                    ),
+                                    if (otherPending.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Pending submissions in other divisions:',
+                                        style: CodexTypography.metadata(
+                                          p.textMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        alignment: WrapAlignment.center,
+                                        children: [
+                                          for (final entry in otherPending)
+                                            CodexChip(
+                                              label:
+                                                  '${entry.div.glyph} ${entry.div.label} (${entry.count})',
+                                              selected: false,
+                                              dotColor: entry.div.accentColor,
+                                              onTap: () =>
+                                                  _switchDivision(entry.div),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               );
                             }
@@ -1038,15 +1108,23 @@ class _CouncilItem {
 
   factory _CouncilItem.fromArtifact(Artifact a) {
     final p = a.withPendingRevision();
+    final cleanOrigin = CodexMarkup.stripTags(
+      p.historicalOrigin,
+      maskClassified: true,
+    ).trim();
+    final pubOrigin = CodexMarkup.stripTags(
+      a.historicalOrigin,
+      maskClassified: true,
+    ).trim();
     return _CouncilItem._(
       id: a.id,
       division: ArchiveDivision.artifacts,
       title: p.title,
       subtitlePending: a.hasPendingRevision
-          ? 'Revision · [${a.numberCode}] · ${p.anomalyClassDisplay} · ${p.historicalOrigin}'
-          : '${p.anomalyClassDisplay} · ${p.historicalOrigin}',
+          ? 'Revision · [${a.numberCode}] · ${p.anomalyClassDisplay} · $cleanOrigin'
+          : '${p.anomalyClassDisplay} · $cleanOrigin',
       subtitlePublished:
-          '${a.anomalyClassDisplay} · ${a.historicalOrigin} · [${a.numberCode}]',
+          '${a.anomalyClassDisplay} · $pubOrigin · [${a.numberCode}]',
       glowColor: p.anomalyClassColor,
       assignedNumber: a.artifactNumber,
       isOfficialCanon: a.isOfficialCanon,
@@ -1063,20 +1141,31 @@ class _CouncilItem {
 
   factory _CouncilItem.fromLore(LoreEntry e) {
     final p = e.withPendingRevision();
+    final cleanPendingOrigin = CodexMarkup.stripTags(
+      p.originOrDomain,
+      maskClassified: true,
+    ).trim();
+    final cleanPubOrigin = CodexMarkup.stripTags(
+      e.originOrDomain,
+      maskClassified: true,
+    ).trim();
     return _CouncilItem._(
       id: e.id,
       division: e.division,
       title: p.title,
       subtitlePending: e.hasPendingRevision
-          ? 'Revision · [${e.entryCode}] · ${p.classification} · ${p.originOrDomain}'
-          : '${p.classification} · ${p.originOrDomain}',
+          ? 'Revision · [${e.entryCode}] · ${p.classification} · $cleanPendingOrigin'
+          : '${p.classification} · $cleanPendingOrigin',
       subtitlePublished:
-          '${e.classification} · ${e.originOrDomain} · [${e.entryCode}]',
+          '${e.classification} · $cleanPubOrigin · [${e.entryCode}]',
       glowColor: p.classificationColor,
       assignedNumber: e.resolvedNumber,
       isOfficialCanon: e.isOfficialCanon,
       hasPendingRevision: e.hasPendingRevision,
-      summaryText: p.summary.trim(),
+      summaryText: CodexMarkup.stripTags(
+        p.summary,
+        maskClassified: true,
+      ).trim(),
       bodyText: CodexMarkup.stripTags(p.dossierContent, maskClassified: true),
       memorandums: p.memorandumsHidden ? const [] : p.memorandums,
       stagedImageBase64: null,
