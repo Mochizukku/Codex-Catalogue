@@ -4365,7 +4365,11 @@ void main() {
       expect(find.text('✦ 320 TP'), findsOneWidget);
       expect(find.text('Solon'), findsNothing);
 
-      // ARCANA X (???) renders 1 glitching Throne entry with [DATA EXPUNGED] & [DATA CORRUPTED]
+      // ARCANA X (???) renders 1 glitching Throne entry cleanly at mobile width without orphan dots
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         ProviderScope(
           key: const ValueKey('scope_assigned_mystery'),
@@ -4388,8 +4392,11 @@ void main() {
       expect(find.text('1'), findsOneWidget);
       expect(find.textContaining('[DATA EXPUNGED]'), findsAtLeastNWidgets(2));
       expect(find.textContaining('[DATA CORRUPTED'), findsAtLeastNWidgets(2));
+      expect(find.text('THE THRONE'), findsOneWidget);
+      expect(find.text('ASSIGNED KEEPERS'), findsOneWidget);
       expect(find.text('Vespera'), findsNothing);
       expect(find.text('ThirdTempest'), findsNothing);
+      tester.view.reset();
 
       // Admin also sees other Level 5 users from allUsersProvider even if hierarchy_roster fails
       final promotedFromCouncil = AppUser(

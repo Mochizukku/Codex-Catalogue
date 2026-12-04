@@ -756,7 +756,7 @@ class _CompositeEffectSpanWidgetState extends State<_CompositeEffectSpanWidget> 
             color: accent.withValues(alpha: 0.9),
           ),
           const SizedBox(width: 4),
-          result,
+          Flexible(child: result),
         ],
       );
     }
