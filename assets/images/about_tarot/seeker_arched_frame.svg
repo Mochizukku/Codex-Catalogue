@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="118" height="117.225" viewBox="0 0 118 117.225" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="arched-frame">
+<path id="Vector" d="M3 117V59C3 28 26 6 59 3C92 6 115 28 115 59V117" stroke-width="1.1" stroke="#D2A94C"/>
+<path id="Vector_2" d="M7 115V59C7 31 28 10 59 7C90 10 111 31 111 59V115M0 117H18M100 117H118" stroke-width="0.45" stroke="#D2A94C"/>
+<path id="Vector_3" d="M11 50C14 33 27 18 43 13M75 13C91 18 104 33 107 50" stroke-width="0.6" stroke="#EFE4CC"/>
+<path id="Vector_4" d="M59 0L61 3L59 6L57 3L59 0ZM1 61L3 57L5 61L3 65L1 61ZM113 61L115 57L117 61L115 65L113 61Z" fill="#D2A94C"/>
+</g>
+</svg>

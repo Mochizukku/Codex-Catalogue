@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="84" height="41" viewBox="0 0 84 41" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="celestial-details">
+<path id="Vector" d="M5 0L6.1 4.9L10 6L6.1 7.1L5 12L3.9 7.1L0 6L3.9 4.9L5 0ZM79 0L80.1 4.9L84 6L80.1 7.1L79 12L77.9 7.1L74 6L77.9 4.9L79 0Z" fill="#EFE4CC"/>
+<path id="Vector_2" d="M42 13L43.2 16.8L47 18L43.2 19.2L42 23L40.8 19.2L37 18L40.8 16.8L42 13Z" fill="#D2A94C"/>
+<path id="Vector_3" d="M8 26C8.55228 26 9 25.5523 9 25C9 24.4477 8.55228 24 8 24C7.44772 24 7 24.4477 7 25C7 25.5523 7.44772 26 8 26Z" fill="#D2A94C"/>
+<path id="Vector_4" d="M76 26C76.5523 26 77 25.5523 77 25C77 24.4477 76.5523 24 76 24C75.4477 24 75 24.4477 75 25C75 25.5523 75.4477 26 76 26Z" fill="#D2A94C"/>
+<path id="Vector_5" d="M2 36H16M68 36H82" stroke-width="0.6" stroke="#D2A94C"/>
+<path id="Vector_6" d="M42 37L44 39L42 41L40 39L42 37Z" fill="#EFE4CC"/>
+</g>
+</svg>

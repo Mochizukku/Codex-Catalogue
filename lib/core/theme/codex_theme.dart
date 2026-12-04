@@ -2,7 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'codex_tokens.dart';
 
 abstract final class CodexTheme {
-  static ThemeData build(CodexThemeMode mode) {
+  static final Map<CodexThemeMode, ThemeData> _cache = {};
+
+  static ThemeData build(CodexThemeMode mode) =>
+      _cache.putIfAbsent(mode, () => _create(mode));
+
+  static void warmUpAll() {
+    for (final mode in CodexThemeMode.values) {
+      build(mode);
+    }
+  }
+
+  static ThemeData _create(CodexThemeMode mode) {
     final p = CodexPalette.forMode(mode);
     final isDark = mode == CodexThemeMode.dark;
     return ThemeData(

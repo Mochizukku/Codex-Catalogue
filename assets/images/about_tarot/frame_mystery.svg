@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="132" height="132" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="ground">
+<path id="Vector" d="M132 0H0V132H132V0Z" fill="#1D1812"/>
+<path id="Vector_2" d="M8 6H124C125.105 6 126 6.89543 126 8V124C126 125.105 125.105 126 124 126H8C6.89543 126 6 125.105 6 124V8C6 6.89543 6.89543 6 8 6Z" stroke-width="0.65" stroke="#A88B47" stroke-opacity="0.45"/>
+<path id="Vector_3" d="M10 23V10H23M109 10H122V23M10 109V122H23M109 122H122V109" stroke-width="0.6" stroke="#A88B47" stroke-opacity="0.6"/>
+</g>
+</svg>

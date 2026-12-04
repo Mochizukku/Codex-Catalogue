@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="92" height="90" viewBox="0 0 92 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="sparse-stars">
+<path id="Vector" d="M9 0L10.2 4.8L14 6L10.2 7.2L9 12L7.8 7.2L4 6L7.8 4.8L9 0Z" fill="#EFE4CC"/>
+<path id="Vector_2" d="M83 0L84.2 4.8L88 6L84.2 7.2L83 12L81.8 7.2L78 6L81.8 4.8L83 0Z" fill="#D2A94C"/>
+<path id="Vector_3" d="M4 30C4.55228 30 5 29.5523 5 29C5 28.4477 4.55228 28 4 28C3.44772 28 3 28.4477 3 29C3 29.5523 3.44772 30 4 30Z" fill="#D2A94C"/>
+<path id="Vector_4" d="M88 30C88.5523 30 89 29.5523 89 29C89 28.4477 88.5523 28 88 28C87.4477 28 87 28.4477 87 29C87 29.5523 87.4477 30 88 30Z" fill="#EFE4CC"/>
+<path id="Vector_5" d="M3 49V55M0 52H6M89 49V55M86 52H92" stroke-width="0.8" stroke="#D2A94C"/>
+<path id="Vector_6" d="M46 84L48 87L46 90L44 87L46 84Z" fill="#D2A94C"/>
+</g>
+</svg>

@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="103" height="108" viewBox="0 0 103 108" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="arched-frame">
+<path id="Vector" d="M0.5 107.5V48.5C0.5 20.5 22.5 0.5 51.5 0.5C80.5 0.5 102.5 20.5 102.5 48.5V107.5H0.5Z" stroke="#D2A94C"/>
+<path id="Vector_2" d="M4.5 103.5V48.5C4.5 22.5 25.5 4.5 51.5 4.5C77.5 4.5 98.5 22.5 98.5 48.5V103.5M8.5 107.5H94.5" stroke-width="0.45" stroke="#D2A94C"/>
+<path id="Vector_3" d="M0.5 90.5L4.5 94.5L0.5 98.5M102.5 90.5L98.5 94.5L102.5 98.5M6.5 107.5L12.5 101.5H24.5M96.5 107.5L90.5 101.5H78.5" stroke-width="0.65" stroke="#D2A94C"/>
+</g>
+</svg>

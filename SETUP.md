@@ -28,7 +28,7 @@ Follow these steps to connect your live Firebase project and zero-cost GitHub as
 1. In Firebase Console → **Firestore Database → Rules**, paste the contents of `firebase/firestore.rules` and click **Publish**.
 2. Create the initial configuration document at **`lore_config/catalogue_settings`**:
    - `organizationName` (string): `"Codex Catalogue"`
-   - `leaderTitle` (string): `"The Puppeteer"`
+   - `leaderTitle` (string): `"The Overseer"`
    - `labelFormat` (string): `"Artifact [{NUMBER}]"`
    - `downvoteThreshold` (number): `-10`
    - `anomalyClasses` (array of strings): `["Beneficial", "Harmless", "Cursed", "Dangerous"]`
@@ -40,9 +40,9 @@ Follow these steps to connect your live Firebase project and zero-cost GitHub as
 
 1. Sign up in the app using your email and password (this creates `users/{yourUid}` with `role: "READER"`).
 2. In Firebase Console → **Firestore Database → Data → `users/{yourUid}`**, update:
-   - `role`: `"ADMIN"` (or `"MODERATOR"` for Inquisitors, `"AUTHOR"` for Clairvoyance scribes)
-   - `inUniverseRole`: `"The Overseer"` (or `"The Puppeteer"`)
-3. The **Open Puppeteer's Council** button and **GitHub Asset Staging Config** will immediately unlock in the **Sanctum** tab.
+   - `role`: `"ADMIN"` (or `"MODERATOR"` for Inquisitors, `"AUTHOR"` for The Seer / The Sage)
+   - `inUniverseRole`: `"The Overseer"` (or `"The Inquisitor"`)
+3. The **Open Council Chamber** button and **GitHub Relic Repository Config** card will immediately unlock in the **Sanctum** tab.
 
 ---
 

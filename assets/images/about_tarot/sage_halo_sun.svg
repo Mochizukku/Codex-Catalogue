@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32.8" height="30.8" viewBox="0 0 32.8 30.8" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="halo-sun">
+<path id="Vector" d="M26.4 15.4C26.4 20.9228 21.9228 25.4 16.4 25.4C10.8772 25.4 6.4 20.9228 6.4 15.4C6.4 9.87715 10.8772 5.4 16.4 5.4C21.9228 5.4 26.4 9.87715 26.4 15.4Z" stroke-width="0.6" stroke="#D2A94C"/>
+<path id="Vector_2" d="M16.4 20.8C19.3823 20.8 21.8 18.3823 21.8 15.4C21.8 12.4177 19.3823 10 16.4 10C13.4177 10 11 12.4177 11 15.4C11 18.3823 13.4177 20.8 16.4 20.8Z" fill="#D2A94C"/>
+<path id="Vector_3" d="M13.4 12.9C14.7333 11.7667 16.0667 11.5 17.4 12.1" stroke-width="0.65" stroke-linecap="round" stroke="#EFE4CC"/>
+<path id="Vector_4" d="M16.4 2.4V0.4M16.4 30.4V28.4M3.4 15.4H0.4M32.4 15.4H29.4M7.4 6.4L5.4 4.4M25.4 6.4L27.4 4.4M7.4 24.4L5.4 26.4M25.4 24.4L27.4 26.4" stroke-width="0.8" stroke-linecap="round" stroke="#D2A94C"/>
+</g>
+</svg>

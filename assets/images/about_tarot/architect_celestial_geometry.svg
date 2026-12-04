@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="celestial-geometry">
+<path id="Vector" d="M33 18C33 26.2843 26.2843 33 18 33C9.71573 33 3 26.2843 3 18C3 9.71573 9.71573 3 18 3C26.2843 3 33 9.71573 33 18Z" stroke-width="0.7" stroke="#D2A94C"/>
+<path id="Vector_2" d="M18 0V7M18 29V36M0 18H7M29 18H36M5 5L9 9M27 27L31 31M5 31L9 27M27 9L31 5" stroke-width="0.65" stroke="#D2A94C"/>
+<path id="Vector_3" d="M18 6L28.4 24H7.6L18 6Z" stroke-width="0.65" stroke="#EFE4CC"/>
+<path id="Vector_4" d="M18 15.5C18.8284 15.5 19.5 14.8284 19.5 14C19.5 13.1716 18.8284 12.5 18 12.5C17.1716 12.5 16.5 13.1716 16.5 14C16.5 14.8284 17.1716 15.5 18 15.5Z" fill="#EFE4CC"/>
+</g>
+</svg>

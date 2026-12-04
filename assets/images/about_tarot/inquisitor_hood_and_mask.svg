@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="35.5" height="37.5" viewBox="0 0 35.5 37.5" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="hood-and-mask">
+<path id="Vector" d="M17.75 0.75C6.75 3.75 0.75 14.75 0.75 29.75L7.75 36.75L17.75 31.75L27.75 36.75L34.75 29.75C34.75 14.75 28.75 3.75 17.75 0.75Z" fill="#1D1812" stroke-width="1.5" stroke-linejoin="round" stroke="#D2A94C"/>
+<path id="Vector_2" d="M4.75 26.75C4.75 15.75 9.75 8.75 17.75 4.75C25.75 8.75 30.75 15.75 30.75 26.75" stroke-width="0.75" stroke="#EFE4CC"/>
+<path id="Vector_3" d="M8.75 14.75L17.75 10.75L26.75 14.75L24.75 26.75L17.75 32.75L10.75 26.75L8.75 14.75Z" fill="#EFE4CC" stroke-width="0.8" stroke-linejoin="round" stroke="#D2A94C"/>
+<path id="Vector_4" d="M9.75 17.75L15.75 18.75L14.75 20.75L10.75 19.75L9.75 17.75ZM25.75 17.75L19.75 18.75L20.75 20.75L24.75 19.75L25.75 17.75Z" fill="#1D1812"/>
+<path id="Vector_5" d="M17.75 17.75V24.75L19.75 25.75M14.75 28.75H20.75" stroke-width="0.8" stroke-linecap="round" stroke="#1D1812"/>
+</g>
+</svg>

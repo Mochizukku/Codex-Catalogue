@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="120" height="123" viewBox="0 0 120 123" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="arched-frame">
+<path id="Vector" d="M7 116V56C7 27 29 6 60 6C91 6 113 27 113 56V116H7Z" stroke-width="1.2" stroke="#D2A94C"/>
+<path id="Vector_2" d="M11 112V56C11 29 32 10 60 10C88 10 109 29 109 56V112H11Z" stroke-width="0.55" stroke="#D2A94C"/>
+<path id="Vector_3" d="M14 106V87M106 106V87M16 38L19 34M104 38L101 34" stroke-width="0.7" stroke="#D2A94C"/>
+<path id="Vector_4" d="M60 0L62 3L60 6L58 3L60 0ZM2 61L4 64L2 67L0 64L2 61ZM118 61L120 64L118 67L116 64L118 61Z" fill="#D2A94C"/>
+<path id="Vector_5" d="M38 120H53M67 120H82" stroke-width="0.7" stroke="#D2A94C"/>
+<path id="Vector_6" d="M60 117L63 120L60 123L57 120L60 117Z" fill="#D2A94C"/>
+</g>
+</svg>
