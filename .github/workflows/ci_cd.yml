@@ -89,7 +89,19 @@ jobs:
           fi
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_VER="${GITHUB_REF_NAME#v}"
+            BUILD_NAME="${RAW_VER%%+*}"
+            if [[ "$RAW_VER" == *+* ]]; then
+              BUILD_NUM="${RAW_VER#*+}"
+            else
+              BUILD_NUM="${GITHUB_RUN_NUMBER:-1}"
+            fi
+            flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUM" --dart-define="CODEX_APP_VERSION=$BUILD_NAME" --dart-define="CODEX_BUILD_NUMBER=$BUILD_NUM"
+          else
+            flutter build apk --release
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

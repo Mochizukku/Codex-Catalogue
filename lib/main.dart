@@ -19,6 +19,7 @@ import 'widgets/codex_ambient_shell.dart';
 import 'widgets/codex_components.dart';
 import 'widgets/codex_page_transition.dart';
 import 'widgets/codex_tutorial_dialog.dart';
+import 'widgets/codex_update_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -91,6 +92,9 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
   int _tabIndex = 0;
   bool _authRouteOpen = false;
   bool _tutorialSchedulePending = false;
+  bool _updateCheckStarted = false;
+  bool _updateDialogScheduled = false;
+  bool _updateDialogShown = false;
   late final CodexTourController _tour;
 
   final _archiveTabKey = GlobalKey();
@@ -298,6 +302,38 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
     }
   }
 
+  void _maybeScheduleUpdateCheckAndPrompt(BuildContext context) {
+    if (!_updateCheckStarted && ref.read(codexAutoUpdateEnabledProvider)) {
+      _updateCheckStarted = true;
+      Future.microtask(
+        () => ref.read(codexAppUpdateProvider.notifier).checkForUpdate(),
+      );
+    }
+
+    final updateState = ref.watch(codexAppUpdateProvider);
+    if (!updateState.shouldShowFrontPrompt ||
+        _updateDialogShown ||
+        _updateDialogScheduled ||
+        _authRouteOpen ||
+        ref.read(codexTourProvider).isActive) {
+      return;
+    }
+
+    _updateDialogScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateDialogScheduled = false;
+      if (!mounted ||
+          _updateDialogShown ||
+          _authRouteOpen ||
+          ref.read(codexTourProvider).isActive) {
+        return;
+      }
+      if (!ref.read(codexAppUpdateProvider).shouldShowFrontPrompt) return;
+      _updateDialogShown = true;
+      showCodexAppUpdateDialog(context);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_startupReady) {
@@ -326,6 +362,8 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
         ),
       );
     }
+
+    _maybeScheduleUpdateCheckAndPrompt(context);
 
     final userAsync = ref.watch(currentUserProvider);
     final user = userAsync.hasError ? null : userAsync.valueOrNull;
