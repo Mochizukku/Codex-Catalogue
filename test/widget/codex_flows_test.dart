@@ -1528,10 +1528,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.widgetWithText(CodexChip, 'Victorian Whitechapel'),
-        findsOneWidget,
-      );
+      final eraDropdown = find.byKey(const ValueKey('archive_era_dropdown'));
+      expect(eraDropdown, findsOneWidget);
+      await tester.tap(eraDropdown);
+      await tester.pumpAndSettle();
+      expect(find.text('Victorian Whitechapel'), findsOneWidget);
+      await tester.tap(find.text('Victorian Whitechapel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Era: Victorian Whitechapel'), findsOneWidget);
     },
   );
 
@@ -5062,55 +5066,53 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final classDropdown = find.byKey(const ValueKey('archive_class_dropdown'));
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('Mercy Seal'), findsOneWidget);
       expect(find.text('The Alpha Prophecies'), findsOneWidget);
-      expect(
-        find.widgetWithText(CodexChip, 'Cursed/Non-Discriminatory'),
-        findsOneWidget,
-      );
+      expect(classDropdown, findsOneWidget);
 
-      // Tapping base tier chip 'Cursed' shows 'Cursed/Non-Discriminatory', NOT '???'.
-      final cursedChip = find.widgetWithText(CodexChip, 'Cursed');
-      await tester.ensureVisible(cursedChip);
-      await tester.pumpAndSettle();
-      await tester.tap(cursedChip);
-      await tester.pumpAndSettle();
+      Future<void> selectClassOption(String label) async {
+        await tester.ensureVisible(classDropdown);
+        await tester.pumpAndSettle();
+        await tester.tap(classDropdown);
+        await tester.pumpAndSettle();
+        final option = find.text(label).last;
+        await tester.ensureVisible(option);
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+      }
+
+      // Choosing base tier 'Cursed' shows 'Cursed/Non-Discriminatory', NOT '???'.
+      await selectClassOption('Cursed');
+      expect(find.text('Class: Cursed'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('The Alpha Prophecies'), findsNothing);
 
-      // Tapping base tier chip 'Beneficial' matches 'Beneficial/Limited'.
-      final beneficialChip = find.widgetWithText(CodexChip, 'Beneficial');
-      await tester.ensureVisible(beneficialChip);
-      await tester.pumpAndSettle();
-      await tester.tap(beneficialChip);
-      await tester.pumpAndSettle();
+      // Choosing base tier 'Beneficial' matches 'Beneficial/Limited'.
+      await selectClassOption('Beneficial');
       expect(find.text('Mercy Seal'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsNothing);
       expect(find.text('The Alpha Prophecies'), findsNothing);
 
-      // Tapping dynamic '???' chip matches independent non-category artifact.
-      final unknownChip = find.widgetWithText(CodexChip, '???');
-      await tester.ensureVisible(unknownChip);
-      await tester.pumpAndSettle();
-      await tester.tap(unknownChip);
-      await tester.pumpAndSettle();
+      // Choosing dynamic '???' option matches independent non-category artifact.
+      await selectClassOption('???');
       expect(find.text('The Alpha Prophecies'), findsOneWidget);
       expect(find.text('Ashen Bell'), findsNothing);
       expect(find.text('Mercy Seal'), findsNothing);
 
-      // Tapping dynamic custom chip matches 'Cursed/Non-Discriminatory'.
-      final customChip = find.widgetWithText(
-        CodexChip,
-        'Cursed/Non-Discriminatory',
-      );
-      await tester.ensureVisible(customChip);
-      await tester.pumpAndSettle();
-      await tester.tap(customChip);
-      await tester.pumpAndSettle();
+      // Choosing dynamic custom option matches 'Cursed/Non-Discriminatory'.
+      await selectClassOption('Cursed/Non-Discriminatory');
       expect(find.text('Ashen Bell'), findsOneWidget);
       expect(find.text('Mercy Seal'), findsNothing);
       expect(find.text('The Alpha Prophecies'), findsNothing);
+
+      // Resetting back to 'All classes' restores all entries.
+      await selectClassOption('All classes');
+      expect(find.text('Class: All'), findsOneWidget);
+      expect(find.text('Mercy Seal'), findsOneWidget);
+      expect(find.text('The Alpha Prophecies'), findsOneWidget);
     },
   );
 
