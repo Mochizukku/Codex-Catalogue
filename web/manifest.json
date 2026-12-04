@@ -1,11 +1,11 @@
 {
-    "name": "codex_catalouge",
-    "short_name": "codex_catalouge",
+    "name": "Codex Catalogue",
+    "short_name": "Codex Catalogue",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#09060E",
+    "theme_color": "#09060E",
+    "description": "Codex Catalogue — Grand Archive of supernatural artifacts, realms, groups of interest, and entities.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

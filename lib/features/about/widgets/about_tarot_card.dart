@@ -75,10 +75,14 @@ class AboutTarotCard extends StatefulWidget {
     super.key,
     required this.role,
     required this.onTap,
+    this.isAssigned = false,
+    this.isSelectable = false,
   });
 
   final AboutTarotRoleSpec role;
   final VoidCallback onTap;
+  final bool isAssigned;
+  final bool isSelectable;
 
   @override
   State<AboutTarotCard> createState() => _AboutTarotCardState();
@@ -95,7 +99,11 @@ class _AboutTarotCardState extends State<AboutTarotCard> {
     final baseBorder = isDark
         ? const Color(0xFF5E4A26)
         : Color.lerp(p.border, p.accent, 0.35)!;
-    final activeBorder = _hovered || _pressed ? p.accent : baseBorder;
+    final activeBorder = widget.isAssigned || _hovered || _pressed
+        ? p.accent
+        : widget.isSelectable
+        ? Color.lerp(baseBorder, p.accent, 0.55)!
+        : baseBorder;
     final scale = _pressed
         ? 0.97
         : _hovered
@@ -122,50 +130,98 @@ class _AboutTarotCardState extends State<AboutTarotCard> {
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: activeBorder),
-              boxShadow: _hovered
+              border: Border.all(
+                color: activeBorder,
+                width: widget.isAssigned ? 1.5 : 1.0,
+              ),
+              boxShadow: widget.isAssigned
                   ? [
                       BoxShadow(
-                        color: p.accent.withValues(alpha: 0.16),
-                        blurRadius: 16,
+                        color: p.accent.withValues(alpha: 0.24),
+                        blurRadius: 18,
                         spreadRadius: 1,
+                      ),
+                    ]
+                  : _hovered || widget.isSelectable
+                  ? [
+                      BoxShadow(
+                        color: p.accent.withValues(
+                          alpha: _hovered ? 0.16 : 0.10,
+                        ),
+                        blurRadius: 14,
+                        spreadRadius: _hovered ? 1 : 0,
                       ),
                     ]
                   : null,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Text(
-                  widget.role.numeral,
-                  textAlign: TextAlign.center,
-                  style: CodexTypography.dossierTitle(p.accent).copyWith(
-                    fontSize: 10,
-                    height: 1.45,
-                  ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.role.numeral,
+                      textAlign: TextAlign.center,
+                      style: CodexTypography.dossierTitle(p.accent).copyWith(
+                        fontSize: 10,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Hero(
+                      tag: 'about_tarot_${widget.role.id}',
+                      flightShuttleBuilder: _tarotHeroShuttle,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: AboutTarotIllustration(
+                          role: widget.role,
+                          size: 132,
+                          motionProgress: widget.isAssigned
+                              ? 0.55
+                              : _hovered
+                              ? 0.45
+                              : 0.0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      widget.role.title,
+                      textAlign: TextAlign.center,
+                      style: CodexTypography.dossierTitle(p.textPrimary).copyWith(
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 7),
-                Hero(
-                  tag: 'about_tarot_${widget.role.id}',
-                  flightShuttleBuilder: _tarotHeroShuttle,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: AboutTarotIllustration(
-                      role: widget.role,
-                      size: 132,
-                      motionProgress: _hovered ? 0.45 : 0.0,
+                if (widget.isAssigned || widget.isSelectable)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: widget.isAssigned ? p.accent : p.pillSurface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: p.accent.withValues(
+                            alpha: widget.isAssigned ? 1.0 : 0.75,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        widget.isAssigned ? 'ASSIGNED' : 'CHOOSE',
+                        style: CodexTypography.badge(
+                          widget.isAssigned ? p.onAccent : p.accent,
+                        ).copyWith(fontSize: 8.5, letterSpacing: 0.8),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  widget.role.title,
-                  textAlign: TextAlign.center,
-                  style: CodexTypography.dossierTitle(p.textPrimary).copyWith(
-                    fontSize: 12,
-                    height: 1.45,
-                  ),
-                ),
               ],
             ),
           ),

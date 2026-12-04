@@ -156,7 +156,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Four paths of service | The Vanguard',
         standingSummary: 'Vanguard Branch · 25–99 Truth Points',
         unlockRequirement:
-            'Unlocked at 25 Truth Points; attune this branch in Sanctum.',
+            'Unlocked at 25 Truth Points; choose this permanent calling here in About Us.',
         loreDescription:
             'Where the archive’s maps end, Adventurers step forward. They cross fractured horizons and sealed ruins to retrieve relics before their provenance fades from memory.',
         duties: [
@@ -222,7 +222,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Four paths of service | The Vanguard',
         standingSummary: 'Vanguard Branch · 25–99 Truth Points',
         unlockRequirement:
-            'Unlocked at 25 Truth Points; attune this branch in Sanctum.',
+            'Unlocked at 25 Truth Points; choose this permanent calling here in About Us.',
         loreDescription:
             'Not every relic wishes to remain catalogued. Enforcers stand as shield and blade between unstable anomalies and the keepers who record them.',
         duties: [
@@ -281,7 +281,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Four paths of service | The Vanguard',
         standingSummary: 'Vanguard Branch · 25–99 Truth Points',
         unlockRequirement:
-            'Unlocked at 25 Truth Points; attune this branch in Sanctum.',
+            'Unlocked at 25 Truth Points; choose this permanent calling here in About Us.',
         loreDescription:
             'Architects measure what others only fear. With compass and sacred geometry, they design the vaults, wards, and archival structures that keep chaotic phenomena contained.',
         duties: [
@@ -347,7 +347,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Four paths of service | The Vanguard',
         standingSummary: 'Vanguard Branch · 25–99 Truth Points',
         unlockRequirement:
-            'Unlocked at 25 Truth Points; attune this branch in Sanctum.',
+            'Unlocked at 25 Truth Points; choose this permanent calling here in About Us.',
         loreDescription:
             'Nothing enters the Codex unobserved. Guided by astrolabe and watchful eye, Observers trace patterns across centuries, watching silent movements before they erupt into crises.',
         duties: [
@@ -411,7 +411,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Insight and understanding | The Scholar',
         standingSummary: 'Scholar Branch · 100+ Truth Points or Author',
         unlockRequirement:
-            'Unlocked naturally at 100 Truth Points (or Author standing).',
+            'Unlocked naturally at 100 Truth Points (or Author standing); choose this permanent calling here in About Us.',
         loreDescription:
             'Through clairvoyance and memory resonance, Seers look past tarnished surfaces into the living moment an artifact was forged—capturing voices and visions no ink alone could invent.',
         duties: [
@@ -477,7 +477,7 @@ const kAboutHierarchyTiers = <AboutHierarchyTier>[
         tierSubtitle: 'Insight and understanding | The Scholar',
         standingSummary: 'Scholar Branch · 100+ Truth Points or Author',
         unlockRequirement:
-            'Unlocked naturally at 100 Truth Points (or Author standing).',
+            'Unlocked naturally at 100 Truth Points (or Author standing); choose this permanent calling here in About Us.',
         loreDescription:
             'Sages tend the living tree of knowledge rooted in the ancient tome. They weave scattered accounts into coherent history so wisdom endures across every turning of the archive.',
         duties: [

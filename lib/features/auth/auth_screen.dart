@@ -4,6 +4,7 @@ import '../../core/theme/codex_theme.dart';
 import '../../core/theme/codex_tokens.dart';
 import '../../providers/codex_providers.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/floating_runes_overlay.dart';
 import '../landing/arcane_backdrop.dart';
@@ -45,8 +46,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _atmosphere.disableAnimations =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final disabled = CodexRenderModeScope.isPerformanceMode(context);
+    _atmosphere.disableAnimations = disabled;
+    if (disabled && _atmosphere.controller.isAnimating) {
+      _atmosphere.controller.stop();
+      _atmosphere.controller.value = 0;
+    }
   }
 
   @override
@@ -74,7 +79,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       setState(() => _error = 'Enter a valid email address.');
       return;
     }
-    if (pass.length < 6) {
+    if (isSignUp &&
+        (pass.length < 8 ||
+            !RegExp(r'[A-Za-z]').hasMatch(pass) ||
+            !RegExp(r'\d').hasMatch(pass))) {
+      setState(
+        () => _error =
+            'Password must be at least 8 characters and include a letter and a number.',
+      );
+      return;
+    }
+    if (!isSignUp && pass.length < 6) {
       setState(() => _error = 'Password must be at least 6 characters.');
       return;
     }
@@ -160,6 +175,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final p = context.codex;
     final violet = AnomalyClass.cursed.color;
     final isDark = p.mode == CodexThemeMode.dark;
+    final perfDisabled = CodexRenderModeScope.isPerformanceMode(context);
 
     return Scaffold(
       backgroundColor: p.background,
@@ -169,13 +185,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           Positioned.fill(
             child: ArcaneBackdrop(animation: _atmosphere.controller),
           ),
-          Positioned.fill(
-            child: EtherealMistOverlay(
-              animation: _atmosphere.controller,
-              seedListenable: _atmosphere.seed,
+          if (!perfDisabled)
+            Positioned.fill(
+              child: EtherealMistOverlay(
+                animation: _atmosphere.controller,
+                seedListenable: _atmosphere.seed,
+              ),
             ),
-          ),
           FloatingRunesOverlay(
+            enabled: !perfDisabled,
             child: SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) => SingleChildScrollView(
@@ -409,13 +427,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
               ),
             ),
           ),
-          Positioned.fill(
-            child: EtherealMistOverlay(
-              animation: _atmosphere.controller,
-              seedListenable: _atmosphere.seed,
-              foreground: true,
+          if (!perfDisabled)
+            Positioned.fill(
+              child: EtherealMistOverlay(
+                animation: _atmosphere.controller,
+                seedListenable: _atmosphere.seed,
+                foreground: true,
+              ),
             ),
-          ),
         ],
       ),
     );

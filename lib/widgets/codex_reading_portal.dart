@@ -144,7 +144,7 @@ PageRoute<T> buildCodexReadingRoute<T>({
       childBuilder: builder,
     ),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      if (CodexRenderModeScope.isPerformanceMode(context)) {
         return child;
       }
       return CodexPageTurnTransition(
@@ -226,7 +226,7 @@ class _CodexReadingPortalHostState extends State<_CodexReadingPortalHost>
     _started = true;
 
     final disableAnim =
-        (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+        CodexRenderModeScope.isPerformanceMode(context) ||
         _isWidgetTestBinding;
     if (!disableAnim) {
       _sealCtrl.repeat();
@@ -334,7 +334,7 @@ class _CodexReadingPortalHostState extends State<_CodexReadingPortalHost>
     // and paints behind the veil before we fade the veil away.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _revealed) return;
-      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      if (CodexRenderModeScope.isPerformanceMode(context)) {
         _sealCtrl.stop();
         setState(() => _revealed = true);
         return;

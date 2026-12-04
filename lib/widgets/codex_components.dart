@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import '../core/theme/codex_theme.dart';
 import '../core/theme/codex_tokens.dart';
+import 'codex_ambient_shell.dart';
 import '../models/artifact.dart';
 import 'codex_page_transition.dart';
 
@@ -114,6 +115,29 @@ class _CodexChipState extends State<CodexChip> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class CodexTruthPointsBadge extends StatelessWidget {
+  const CodexTruthPointsBadge({super.key, required this.truthPoints});
+
+  final int truthPoints;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.codex;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: p.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: p.accent.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        '✦ $truthPoints TP',
+        style: CodexTypography.chip(p.accent),
       ),
     );
   }
@@ -746,10 +770,14 @@ Future<void> showTruthGateDialog(
           children: [
             GestureDetector(
               onTap: () => Navigator.of(ctx).pop(),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                child: Container(color: p.background.withValues(alpha: 0.84)),
-              ),
+              child: CodexRenderModeScope.isPerformanceMode(ctx)
+                  ? Container(color: p.background.withValues(alpha: 0.92))
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                      child: Container(
+                        color: p.background.withValues(alpha: 0.84),
+                      ),
+                    ),
             ),
             Center(
               child: Padding(

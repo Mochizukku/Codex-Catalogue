@@ -132,22 +132,26 @@ class _SanctumScreenState extends ConsumerState<SanctumScreen> {
             vaultSaves: vaultCount,
             transcriptions: submissionCount,
           ),
-          if (user != null && user.availableBranches.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _LoreBranchSelectorCard(
-              user: user,
-              onSelectBranch: (branch) async {
-                if (!ref.read(firebaseReadyProvider)) {
-                  showCodexToast(context, 'Selected branch: $branch');
-                  return;
-                }
-                await ref
-                    .read(firestoreServiceProvider)
-                    .updateUserBranch(user: user, branch: branch);
-                if (context.mounted) {
-                  showCodexToast(context, 'Order branch attuned to $branch');
-                }
-              },
+          if (userAsync.hasError) ...[
+            const SizedBox(height: 10),
+            CodexSectionCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.sync_problem_outlined, size: 18, color: p.danger),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Profile sync interrupted.',
+                      style: CodexTypography.metadata(p.textMuted),
+                    ),
+                  ),
+                  CodexIconPillButton(
+                    label: 'Retry',
+                    onTap: () => ref.invalidate(currentUserProvider),
+                  ),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 14),
@@ -527,55 +531,6 @@ class _ProfileMenuRow extends StatelessWidget {
             Icon(Icons.chevron_right, size: 18, color: p.textMuted),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _LoreBranchSelectorCard extends StatelessWidget {
-  const _LoreBranchSelectorCard({
-    required this.user,
-    required this.onSelectBranch,
-  });
-
-  final AppUser user;
-  final ValueChanged<String> onSelectBranch;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.codex;
-    final level = user.hierarchyLevel;
-    final active = user.activeBranch;
-    return CodexSectionCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            level == 3 ? 'LEVEL 3 ORDER BRANCH' : 'LEVEL 2 VANGUARD BRANCH',
-            style: CodexTypography.badge(p.accent),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            level == 3
-                ? 'Choose your scholarly order (same authority, distinct lore).'
-                : 'Choose your field discipline (same access, distinct lore).',
-            style: CodexTypography.metadata(p.textMuted),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final branch in user.availableBranches)
-                CodexChip(
-                  label: branch,
-                  selected: active == branch,
-                  onTap: () => onSelectBranch(branch),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }

@@ -115,14 +115,17 @@ class VaultLocalService {
 
     if (offlineSaved && artifact.primaryImageUrl != null) {
       try {
-        final resp = await _client
-            .get(Uri.parse(artifact.primaryImageUrl!))
-            .timeout(const Duration(seconds: 8));
-        if (resp.statusCode == 200) {
-          final dir = await getApplicationDocumentsDirectory();
-          final file = File('${dir.path}/relic_${artifact.id}.jpg');
-          await file.writeAsBytes(resp.bodyBytes);
-          localImage = file.path;
+        final uri = Uri.tryParse(artifact.primaryImageUrl!);
+        if (uri != null && uri.scheme == 'https') {
+          final resp = await _client
+              .get(uri)
+              .timeout(const Duration(seconds: 8));
+          if (resp.statusCode == 200) {
+            final dir = await getApplicationDocumentsDirectory();
+            final file = File('${dir.path}/relic_${artifact.id}.jpg');
+            await file.writeAsBytes(resp.bodyBytes);
+            localImage = file.path;
+          }
         }
       } catch (_) {
         // Text transcript still caches offline even if image URL is unreachable

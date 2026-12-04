@@ -5,9 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme/codex_tokens.dart';
-import '../features/archive/data/lore_seed_data.dart';
 import '../models/app_user.dart';
 import '../models/artifact.dart';
+import '../models/hierarchy_roster_entry.dart';
 import '../models/lore_config.dart';
 import '../models/lore_entry.dart';
 import '../services/auth_service.dart';
@@ -18,9 +18,14 @@ import '../services/vault_local_service.dart';
 final firebaseReadyProvider = StateProvider<bool>((ref) => false);
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
-final firestoreServiceProvider = Provider<FirestoreService>(
-  (ref) => FirestoreService(),
-);
+final firestoreServiceProvider = Provider<FirestoreService>((ref) {
+  final ready = ref.watch(firebaseReadyProvider);
+  if (!ready) return FirestoreService();
+  final auth = ref.watch(authServiceProvider);
+  return FirestoreService(
+    onTruthPointsUpdated: auth.notifyUserTruthPointsUpdated,
+  );
+});
 final githubImageServiceProvider = Provider<GithubImageService>((ref) {
   final ready = ref.watch(firebaseReadyProvider);
   return GithubImageService(
@@ -84,6 +89,72 @@ final readerThemeOverrideProvider = StateProvider<CodexThemeMode?>(
 );
 final readerBackdropEnabledProvider = StateProvider<bool>((ref) => true);
 final readerFontSizeProvider = StateProvider<double>((ref) => 17.0);
+final photosensitiveSafeModeProvider = StateProvider<bool>((ref) => false);
+final performanceModeProvider = StateProvider<bool>((ref) => false);
+final photosensitiveWarningAcknowledgedProvider = StateProvider<bool>(
+  (ref) => _CatalogueCache._isTestBinding,
+);
+
+/// Persists photosensitive epilepsy Safe Mode, Performance Mode, & notice acknowledgment.
+abstract final class CodexAccessibilityPrefs {
+  static const _kSafeModeKey = 'codex_photosensitive_safe_mode_v1';
+  static const _kPerformanceModeKey = 'codex_performance_mode_v1';
+  static const _kWarningAckKey = 'codex_photosensitive_warning_ack_v1';
+
+  static Future<void> load(WidgetRef ref) async {
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(milliseconds: 350),
+      );
+      final safeMode = prefs.getBool(_kSafeModeKey) ?? false;
+      final perfMode = prefs.getBool(_kPerformanceModeKey) ?? false;
+      final ack = prefs.getBool(_kWarningAckKey) ?? false;
+      ref.read(photosensitiveSafeModeProvider.notifier).state = safeMode;
+      ref.read(performanceModeProvider.notifier).state = perfMode;
+      ref.read(photosensitiveWarningAcknowledgedProvider.notifier).state = ack;
+      if (safeMode || perfMode) {
+        ref.read(readerBackdropEnabledProvider.notifier).state = false;
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> setSafeMode(WidgetRef ref, bool enabled) async {
+    ref.read(photosensitiveSafeModeProvider.notifier).state = enabled;
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kSafeModeKey, enabled);
+    } catch (_) {}
+  }
+
+  static Future<void> setPerformanceMode(WidgetRef ref, bool enabled) async {
+    ref.read(performanceModeProvider.notifier).state = enabled;
+    ref.read(readerBackdropEnabledProvider.notifier).state = !enabled;
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kPerformanceModeKey, enabled);
+    } catch (_) {}
+  }
+
+  static Future<void> acknowledgeWarning(
+    WidgetRef ref, {
+    required bool enableSafeMode,
+    bool? enablePerformanceMode,
+  }) async {
+    if (enablePerformanceMode != null) {
+      await setPerformanceMode(ref, enablePerformanceMode);
+    }
+    await setSafeMode(ref, enableSafeMode);
+    ref.read(photosensitiveWarningAcknowledgedProvider.notifier).state = true;
+    if (_CatalogueCache._isTestBinding) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kWarningAckKey, true);
+    } catch (_) {}
+  }
+}
 
 final selectedAnomalyClassProvider = StateProvider<String?>((ref) => null);
 final selectedEraProvider = StateProvider<String?>((ref) => null);
@@ -116,31 +187,25 @@ final filteredArtifactsProvider = Provider<AsyncValue<List<Artifact>>>((ref) {
 
 final loreDivisionEntriesProvider =
     StreamProvider.family<List<LoreEntry>, ArchiveDivision>((ref, division) {
-      final seeds = seedEntriesForDivision(division);
       final ready = ref.watch(firebaseReadyProvider);
       final memCached = _CatalogueCache.getMemoryLore(division);
       if (!ready || division.firestoreCollection == null) {
-        return Stream.value(
-          memCached == null || memCached.isEmpty ? seeds : memCached,
-        );
+        return Stream.value(memCached ?? const <LoreEntry>[]);
       }
 
       return (() async* {
         final cached =
             memCached ?? await _CatalogueCache.loadLoreEntries(division);
         if (cached != null) {
-          yield cached.isEmpty ? seeds : cached;
+          yield cached;
         }
 
         await for (final entries
             in ref
                 .watch(firestoreServiceProvider)
                 .watchApprovedLoreEntries(division)) {
-          final resolved = entries.isEmpty ? seeds : entries;
-          if (entries.isNotEmpty) {
-            unawaited(_CatalogueCache.saveLoreEntries(division, entries));
-          }
-          yield resolved;
+          unawaited(_CatalogueCache.saveLoreEntries(division, entries));
+          yield entries;
         }
       })();
     });
@@ -201,6 +266,74 @@ final allUsersProvider = StreamProvider<List<AppUser>>((ref) {
   }
   return ref.watch(firestoreServiceProvider).watchAllUsers();
 });
+
+final hierarchyRosterProvider = StreamProvider<List<HierarchyRosterEntry>>((
+  ref,
+) {
+  final ready = ref.watch(firebaseReadyProvider);
+  if (!ready) return Stream.value(const []);
+  return ref.watch(firestoreServiceProvider).watchHierarchyRoster();
+});
+
+final assignedUsersForTarotRoleProvider =
+    Provider.family<AsyncValue<List<HierarchyRosterEntry>>, String>((
+      ref,
+      roleId,
+    ) {
+      if (roleId == 'mystery') {
+        return const AsyncData(<HierarchyRosterEntry>[]);
+      }
+      final user = ref.watch(currentUserProvider).valueOrNull;
+      final rosterAsync = ref.watch(hierarchyRosterProvider);
+      final adminAllUsers = (user != null && user.role.isAdmin)
+          ? ref.watch(allUsersProvider).valueOrNull
+          : null;
+
+      List<HierarchyRosterEntry> filterAndMerge(
+        List<HierarchyRosterEntry> roster,
+      ) {
+        final byUid = <String, HierarchyRosterEntry>{};
+        for (final entry in roster) {
+          if (entry.assignedRoleId == roleId) {
+            byUid[entry.uid] = entry;
+          }
+        }
+        if (adminAllUsers != null) {
+          for (final member in adminAllUsers) {
+            if (member.assignedTarotRoleId == roleId) {
+              byUid[member.uid] = HierarchyRosterEntry.fromAppUser(member);
+            } else {
+              byUid.remove(member.uid);
+            }
+          }
+        }
+        if (user != null && user.assignedTarotRoleId == roleId) {
+          byUid.putIfAbsent(
+            user.uid,
+            () => HierarchyRosterEntry.fromAppUser(user),
+          );
+        }
+        final matched = byUid.values.toList()
+          ..sort((a, b) {
+            final byTp = b.truthPoints.compareTo(a.truthPoints);
+            if (byTp != 0) return byTp;
+            return a.displayName.toLowerCase().compareTo(
+              b.displayName.toLowerCase(),
+            );
+          });
+        return matched;
+      }
+
+      return rosterAsync.when(
+        data: (roster) => AsyncData(filterAndMerge(roster)),
+        loading: () {
+          final fallback = filterAndMerge(const <HierarchyRosterEntry>[]);
+          if (fallback.isNotEmpty) return AsyncData(fallback);
+          return const AsyncLoading();
+        },
+        error: (_, _) => AsyncData(filterAndMerge(const <HierarchyRosterEntry>[])),
+      );
+    });
 
 final archiveDivisionCountProvider =
     Provider.family<int?, ArchiveDivision>((ref, division) {

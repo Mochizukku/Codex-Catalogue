@@ -44,10 +44,17 @@ class CodexCatalogueApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(globalThemeModeProvider);
+    final safeMode = ref.watch(photosensitiveSafeModeProvider);
+    final perfMode = ref.watch(performanceModeProvider);
     return MaterialApp(
       title: 'Codex Catalogue',
       debugShowCheckedModeBanner: false,
       theme: CodexTheme.build(mode),
+      builder: (context, child) => CodexRenderModeScope(
+        safeMode: safeMode,
+        performanceMode: perfMode,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const CodexRootGate(),
     );
   }
@@ -174,6 +181,26 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
       );
     }
 
+    final warningAcknowledged = ref.watch(
+      photosensitiveWarningAcknowledgedProvider,
+    );
+    if (!warningAcknowledged) {
+      final perfMode = ref.watch(performanceModeProvider);
+      return _PhotosensitiveWarningGate(
+        performanceMode: perfMode,
+        onTogglePerformance: (next) =>
+            CodexAccessibilityPrefs.setPerformanceMode(ref, next),
+        onEnableSafeMode: () => CodexAccessibilityPrefs.acknowledgeWarning(
+          ref,
+          enableSafeMode: true,
+        ),
+        onContinueStandard: () => CodexAccessibilityPrefs.acknowledgeWarning(
+          ref,
+          enableSafeMode: false,
+        ),
+      );
+    }
+
     final userAsync = ref.watch(currentUserProvider);
     final user = userAsync.hasError ? null : userAsync.valueOrNull;
 
@@ -190,6 +217,7 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
 
     final p = context.codex;
     final pendingCouncilCount = ref.watch(totalPendingCouncilCountProvider);
+    final aboutBadgeCount = (user?.hasPendingBranchChoice ?? false) ? 1 : 0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -218,6 +246,7 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
                         activeIndex: _tabIndex,
                         user: user,
                         sanctumBadgeCount: pendingCouncilCount,
+                        aboutBadgeCount: aboutBadgeCount,
                         onSelect: (i) => setState(() => _tabIndex = i),
                         onLogoTap: () => setState(() => _showLanding = true),
                       ),
@@ -232,10 +261,141 @@ class _CodexRootGateState extends ConsumerState<CodexRootGate>
                   tabs: _tabs,
                   activeIndex: _tabIndex,
                   sanctumBadgeCount: pendingCouncilCount,
+                  aboutBadgeCount: aboutBadgeCount,
                   onSelect: (i) => setState(() => _tabIndex = i),
                 ),
         );
       },
+    );
+  }
+}
+
+class _PhotosensitiveWarningGate extends StatelessWidget {
+  const _PhotosensitiveWarningGate({
+    required this.performanceMode,
+    required this.onTogglePerformance,
+    required this.onEnableSafeMode,
+    required this.onContinueStandard,
+  });
+
+  final bool performanceMode;
+  final ValueChanged<bool> onTogglePerformance;
+  final VoidCallback onEnableSafeMode;
+  final VoidCallback onContinueStandard;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.codex;
+    return Scaffold(
+      backgroundColor: p.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: CodexSectionCard(
+                padding: const EdgeInsets.all(22),
+                borderColor: p.accent.withValues(alpha: 0.7),
+                showGlow: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.visibility_outlined,
+                          size: 22,
+                          color: p.accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'PHOTOSENSITIVE & MOTION NOTICE',
+                            style: CodexTypography.badge(p.accent).copyWith(
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Visual Effects Warning',
+                      style: CodexTypography.screenTitle(p.textPrimary),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Codex Catalogue includes flickering, glitching, pulsing text effects, glowing transitions, and atmospheric scenes that may cause discomfort or trigger seizures for people with photosensitive epilepsy.',
+                      style: CodexTypography.body(p.textPrimary).copyWith(
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Enabling Safe Motion Mode turns off flickering, glitching, pulsing text, and bright screen-flash transitions while keeping gentle backgrounds.',
+                      style: CodexTypography.metadata(p.textMuted).copyWith(
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.pillSurface.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Performance Mode (Reduce Lag)',
+                                  style: CodexTypography.chip(p.textPrimary),
+                                ),
+                                Text(
+                                  'Tones down mist, particles & heavy animations for slower phones or laptops.',
+                                  style: CodexTypography.metadata(p.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch.adaptive(
+                            value: performanceMode,
+                            activeThumbColor: p.accent,
+                            activeTrackColor: p.accent.withValues(alpha: 0.4),
+                            onChanged: onTogglePerformance,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CodexButton(
+                      label: 'Enable Safe Motion & Continue',
+                      onTap: onEnableSafeMode,
+                    ),
+                    const SizedBox(height: 10),
+                    CodexButton(
+                      label: 'Continue with Standard Effects',
+                      filled: false,
+                      mutedOutline: true,
+                      onTap: onContinueStandard,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -315,6 +475,7 @@ class _ArcaneNavRail extends StatelessWidget {
     required this.activeIndex,
     required this.user,
     required this.sanctumBadgeCount,
+    this.aboutBadgeCount = 0,
     required this.onSelect,
     required this.onLogoTap,
   });
@@ -323,6 +484,7 @@ class _ArcaneNavRail extends StatelessWidget {
   final int activeIndex;
   final AppUser? user;
   final int sanctumBadgeCount;
+  final int aboutBadgeCount;
   final ValueChanged<int> onSelect;
   final VoidCallback onLogoTap;
 
@@ -384,7 +546,12 @@ class _ArcaneNavRail extends StatelessWidget {
                   glyph: tabs[i].glyph,
                   label: tabs[i].label,
                   active: activeIndex == i,
-                  badgeCount: i == 3 ? sanctumBadgeCount : 0,
+                  badgeCount: switch (i) {
+                    3 => sanctumBadgeCount,
+                    4 => aboutBadgeCount,
+                    _ => 0,
+                  },
+                  badgeColor: i == 4 ? p.accent : null,
                   onTap: () => onSelect(i),
                 ),
                 const SizedBox(height: 6),
@@ -432,6 +599,7 @@ class _RailNavItem extends StatefulWidget {
     required this.label,
     required this.active,
     this.badgeCount = 0,
+    this.badgeColor,
     required this.onTap,
   });
 
@@ -439,6 +607,7 @@ class _RailNavItem extends StatefulWidget {
   final String label;
   final bool active;
   final int badgeCount;
+  final Color? badgeColor;
   final VoidCallback onTap;
 
   @override
@@ -491,22 +660,27 @@ class _RailNavItemState extends State<_RailNavItem> {
                 ),
               ),
               if (widget.badgeCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.danger.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: p.danger.withValues(alpha: 0.75),
-                    ),
-                  ),
-                  child: Text(
-                    '${widget.badgeCount}',
-                    style: CodexTypography.badge(p.danger),
-                  ),
+                Builder(
+                  builder: (_) {
+                    final badgeColor = widget.badgeColor ?? p.danger;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: badgeColor.withValues(alpha: 0.75),
+                        ),
+                      ),
+                      child: Text(
+                        '${widget.badgeCount}',
+                        style: CodexTypography.badge(badgeColor),
+                      ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -521,12 +695,14 @@ class _ArcaneBottomNavBar extends StatelessWidget {
     required this.tabs,
     required this.activeIndex,
     required this.sanctumBadgeCount,
+    this.aboutBadgeCount = 0,
     required this.onSelect,
   });
 
   final List<({String glyph, String label})> tabs;
   final int activeIndex;
   final int sanctumBadgeCount;
+  final int aboutBadgeCount;
   final ValueChanged<int> onSelect;
 
   @override
@@ -547,7 +723,12 @@ class _ArcaneBottomNavBar extends StatelessWidget {
               glyph: tabs[i].glyph,
               label: tabs[i].label,
               active: activeIndex == i,
-              badgeCount: i == 3 ? sanctumBadgeCount : 0,
+              badgeCount: switch (i) {
+                3 => sanctumBadgeCount,
+                4 => aboutBadgeCount,
+                _ => 0,
+              },
+              badgeColor: i == 4 ? p.accent : null,
               onTap: () => onSelect(i),
             ),
         ],
@@ -562,6 +743,7 @@ class _NavTab extends StatelessWidget {
     required this.label,
     required this.active,
     this.badgeCount = 0,
+    this.badgeColor,
     required this.onTap,
   });
 
@@ -569,6 +751,7 @@ class _NavTab extends StatelessWidget {
   final String label;
   final bool active;
   final int badgeCount;
+  final Color? badgeColor;
   final VoidCallback onTap;
 
   @override
@@ -611,12 +794,14 @@ class _NavTab extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
-                        color: p.danger,
+                        color: badgeColor ?? p.danger,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         '$badgeCount',
-                        style: CodexTypography.badge(Colors.white).copyWith(
+                        style: CodexTypography.badge(
+                          badgeColor != null ? p.onAccent : Colors.white,
+                        ).copyWith(
                           fontSize: 9.5,
                         ),
                       ),
@@ -680,8 +865,7 @@ class _SlidingTabViewportState extends State<_SlidingTabViewport>
   void didUpdateWidget(covariant _SlidingTabViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.activeIndex != _currentIndex) {
-      final disableAnimations =
-          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      final disableAnimations = CodexRenderModeScope.isPerformanceMode(context);
 
       if (disableAnimations) {
         _transitionToken++;

@@ -8,9 +8,11 @@ import 'package:codex_catalouge/core/startup/codex_preloader.dart';
 import 'package:codex_catalouge/core/theme/codex_theme.dart';
 import 'package:codex_catalouge/core/theme/codex_tokens.dart';
 import 'package:codex_catalouge/models/lore_config.dart';
+import 'package:codex_catalouge/features/about/about_role_data.dart';
 import 'package:codex_catalouge/features/about/about_role_detail_screen.dart';
 import 'package:codex_catalouge/features/about/about_us_screen.dart';
 import 'package:codex_catalouge/features/about/widgets/about_tarot_card.dart';
+import 'package:codex_catalouge/features/archive/archive_hub_page.dart';
 import 'package:codex_catalouge/features/archive/archive_screen.dart';
 import 'package:codex_catalouge/features/archive/artifacts_archive_page.dart';
 import 'package:codex_catalouge/features/archive/lore_division_page.dart';
@@ -19,6 +21,7 @@ import 'package:codex_catalouge/features/archive/lore_entry_detail_screen.dart';
 import 'package:codex_catalouge/features/auth/auth_screen.dart';
 import 'package:codex_catalouge/features/auth/the_mark_ritual_overlay.dart';
 import 'package:codex_catalouge/features/landing/arcane_backdrop.dart';
+import 'package:codex_catalouge/features/landing/ethereal_mist_overlay.dart';
 import 'package:codex_catalouge/features/landing/codex_landing_copy.dart';
 import 'package:codex_catalouge/features/landing/landing_screen.dart';
 import 'package:codex_catalouge/features/reader/reader_screen.dart';
@@ -32,6 +35,7 @@ import 'package:codex_catalouge/main.dart';
 import 'package:codex_catalouge/models/app_user.dart';
 import 'package:codex_catalouge/models/artifact.dart';
 import 'package:codex_catalouge/models/codex_backdrop_style.dart';
+import 'package:codex_catalouge/models/hierarchy_roster_entry.dart';
 import 'package:codex_catalouge/models/lore_entry.dart';
 import 'package:codex_catalouge/widgets/codex_rich_text.dart';
 import 'package:codex_catalouge/providers/codex_providers.dart';
@@ -71,6 +75,9 @@ class _FakeAuthService implements AuthService {
 
   @override
   Stream<AppUser?> watchCurrentUser() => Stream.value(null);
+
+  @override
+  void notifyUserTruthPointsUpdated(String userId, int newTruthPoints) {}
 
   @override
   Future<AppUser> signUp({
@@ -598,14 +605,27 @@ void main() {
     await tester.pump();
     expect(find.text('Enter a valid email address.'), findsOneWidget);
 
-    // Short password
+    // Weak password (short / missing letters or numbers)
     await tester.enterText(find.byType(TextField).at(1), 'seer@codex.org');
     await tester.enterText(find.byType(TextField).at(2), '123');
     await tester.ensureVisible(submitBtn);
     await tester.tap(submitBtn);
     await tester.pump();
     expect(
-      find.text('Password must be at least 6 characters.'),
+      find.text(
+        'Password must be at least 8 characters and include a letter and a number.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField).at(2), 'onlyletters');
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pump();
+    expect(
+      find.text(
+        'Password must be at least 8 characters and include a letter and a number.',
+      ),
       findsOneWidget,
     );
 
@@ -860,9 +880,86 @@ void main() {
     },
   );
 
+  LoreEntry testLore({
+    required String id,
+    required ArchiveDivision division,
+    required int number,
+    required String title,
+    String classification = 'Cursed',
+    String origin = 'Outer Veil',
+    Map<String, String> attributes = const {},
+  }) => LoreEntry(
+    id: id,
+    division: division,
+    entryNumber: number,
+    entryCode: division.formatNumberCode(number),
+    title: title,
+    classification: classification,
+    originOrDomain: origin,
+    summary: '$title summary.',
+    dossierContent: '$title full dossier.',
+    authorId: 'u_arch',
+    status: ArtifactStatus.approved,
+    attributes: attributes,
+    updatedAt: DateTime(2026),
+  );
+
+  testWidgets(
+    'Archive hub defaults Realm, Group of Interest, and Entities to 0 entries without hardcoded seeds',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(
+                AppUser(
+                  uid: 'u_empty_hub',
+                  displayName: 'Seeker_Empty',
+                  email: 'empty@codex.org',
+                  createdAt: DateTime(2026),
+                ),
+              ),
+            ),
+            approvedArtifactsProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 Realms'), findsOneWidget);
+      expect(find.text('0 Factions'), findsOneWidget);
+      expect(find.text('0 Entities'), findsOneWidget);
+
+      await tester.tap(find.text('Realm'));
+      await tester.pumpAndSettle();
+      expect(find.text('No realms have been archived yet.'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'Archive hub navigates into Realm, Group of Interest, and Entities while preserving dashboard nav',
     (tester) async {
+      final realmEntry = testLore(
+        id: 'realm_1',
+        division: ArchiveDivision.realms,
+        number: 1,
+        title: 'The Ashen Meridian',
+      );
+      final goiEntry = testLore(
+        id: 'goi_1',
+        division: ArchiveDivision.groupsOfInterest,
+        number: 1,
+        title: 'The Order of the Unblinking Thread',
+      );
+      final entityEntry = testLore(
+        id: 'seed_ent_001',
+        division: ArchiveDivision.entities,
+        number: 1,
+        title: 'The Lantern-Bearer of Kemet',
+      );
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -878,6 +975,12 @@ void main() {
               ),
             ),
             approvedArtifactsProvider.overrideWith((ref) => Stream.value(const [])),
+            loreDivisionEntriesProvider(ArchiveDivision.realms)
+                .overrideWith((ref) => Stream.value([realmEntry])),
+            loreDivisionEntriesProvider(ArchiveDivision.groupsOfInterest)
+                .overrideWith((ref) => Stream.value([goiEntry])),
+            loreDivisionEntriesProvider(ArchiveDivision.entities)
+                .overrideWith((ref) => Stream.value([entityEntry])),
           ],
           child: const CodexCatalogueApp(),
         ),
@@ -927,12 +1030,37 @@ void main() {
   testWidgets(
     'LoreDivisionPage filters entries, enforces Truth Gate for guests, and opens LoreEntryDetailScreen for Seekers',
     (tester) async {
+      final entities = [
+        testLore(
+          id: 'ent_1',
+          division: ArchiveDivision.entities,
+          number: 1,
+          title: 'The Lantern-Bearer of Kemet',
+          classification: 'Cursed',
+        ),
+        testLore(
+          id: 'ent_2',
+          division: ArchiveDivision.entities,
+          number: 2,
+          title: 'The Choir-Moth of Delphi',
+          classification: 'Beneficial',
+        ),
+        testLore(
+          id: 'ent_3',
+          division: ArchiveDivision.entities,
+          number: 3,
+          title: 'The Ink-Drinker',
+          classification: 'Cursed',
+        ),
+      ];
       // Guest Truth Gate check on Entities
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             firebaseReadyProvider.overrideWith((ref) => false),
             currentUserProvider.overrideWith((ref) => Stream.value(null)),
+            loreDivisionEntriesProvider(ArchiveDivision.entities)
+                .overrideWith((ref) => Stream.value(entities)),
           ],
           child: MaterialApp(
             theme: CodexTheme.build(CodexThemeMode.dark),
@@ -979,11 +1107,20 @@ void main() {
         email: 'lore@codex.org',
         createdAt: DateTime(2026),
       );
+      final realmEntry = testLore(
+        id: 'realm_detail_1',
+        division: ArchiveDivision.realms,
+        number: 1,
+        title: 'The Ashen Meridian',
+        attributes: const {'Planar Stability': 'Unstable · Tidal Drift'},
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             firebaseReadyProvider.overrideWith((ref) => false),
             currentUserProvider.overrideWith((ref) => Stream.value(seeker)),
+            loreDivisionEntriesProvider(ArchiveDivision.realms)
+                .overrideWith((ref) => Stream.value([realmEntry])),
           ],
           child: MaterialApp(
             theme: CodexTheme.build(CodexThemeMode.dark),
@@ -1028,6 +1165,16 @@ void main() {
             ),
             approvedArtifactsProvider.overrideWith(
               (ref) => Stream.value([_sampleArtifact()]),
+            ),
+            loreDivisionEntriesProvider(ArchiveDivision.entities).overrideWith(
+              (ref) => Stream.value([
+                testLore(
+                  id: 'seed_ent_001',
+                  division: ArchiveDivision.entities,
+                  number: 1,
+                  title: 'The Lantern-Bearer of Kemet',
+                ),
+              ]),
             ),
           ],
           child: MaterialApp(
@@ -1127,6 +1274,16 @@ void main() {
                 ),
               ),
             ),
+            loreDivisionEntriesProvider(ArchiveDivision.entities).overrideWith(
+              (ref) => Stream.value([
+                testLore(
+                  id: 'seed_ent_001',
+                  division: ArchiveDivision.entities,
+                  number: 1,
+                  title: 'The Lantern-Bearer of Kemet',
+                ),
+              ]),
+            ),
           ],
           child: MaterialApp(
             theme: CodexTheme.build(CodexThemeMode.dark),
@@ -1182,6 +1339,16 @@ void main() {
             ),
             approvedArtifactsProvider.overrideWith(
               (ref) => Stream.value([_sampleArtifact()]),
+            ),
+            loreDivisionEntriesProvider(ArchiveDivision.entities).overrideWith(
+              (ref) => Stream.value([
+                testLore(
+                  id: 'seed_ent_001',
+                  division: ArchiveDivision.entities,
+                  number: 1,
+                  title: 'The Lantern-Bearer of Kemet',
+                ),
+              ]),
             ),
           ],
           child: MaterialApp(
@@ -3028,6 +3195,166 @@ void main() {
   );
 
   testWidgets(
+    'Truth Points update live in Archive, Reader, Lore Detail, and Sanctum without refreshing',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var currentUser = AppUser(
+        uid: 'u_live_ui',
+        displayName: 'Fresh_Seeker',
+        email: 'fresh@codex.org',
+        role: UserRole.reader,
+        truthPoints: 0,
+        createdAt: DateTime(2026),
+      );
+      final userCtrl = StreamController<AppUser?>.broadcast();
+      addTearDown(userCtrl.close);
+
+      final fakeFs = _FakeCouncilFirestoreService(
+        onTruthPointsUpdated: (uid, nextTp) {
+          if (uid == currentUser.uid) {
+            currentUser = currentUser.copyWith(truthPoints: nextTp);
+            userCtrl.add(currentUser);
+          }
+        },
+      );
+      final art = _sampleArtifact(id: 'art_live_ui');
+      fakeFs.artifactsById[art.id] = art;
+      final lore = LoreEntry(
+        id: 'lore_live_ui',
+        division: ArchiveDivision.realms,
+        entryNumber: 1,
+        entryCode: 'RLM-0001',
+        title: 'Mirror Spire',
+        classification: 'Liminal',
+        originOrDomain: 'Sunken Reach',
+        summary: 'Short realm log.',
+        dossierContent: 'Short prose.',
+        status: ArtifactStatus.approved,
+        updatedAt: DateTime(2026),
+      );
+      fakeFs.loreEntriesById[lore.id] = lore;
+
+      // 1. ArchiveHubPage updates live from 0 TP -> 2 TP
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_live_hub'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith((ref) async* {
+              yield currentUser;
+              yield* userCtrl.stream;
+            }),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: Scaffold(
+              body: ArchiveHubPage(onOpenDivision: (_) {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 0 TP'), findsOneWidget);
+
+      await fakeFs.awardTruthPointsOnce(
+        userId: currentUser.uid,
+        claimKey: CodexTruthPoints.artifactOpenClaim(art.id),
+        points: CodexTruthPoints.storyOpen,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 2 TP'), findsOneWidget);
+
+      // 2. ReaderScreen displays live TP badge and updates on completion (+4) and vote (+2)
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_live_reader'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith((ref) async* {
+              yield currentUser;
+              yield* userCtrl.stream;
+            }),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: ReaderScreen(artifact: art),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 2 TP'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.ensureVisible(find.text('▲'));
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 6 TP'), findsOneWidget);
+
+      await tester.tap(find.text('▲'));
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 8 TP'), findsOneWidget);
+
+      // 3. LoreEntryDetailScreen displays live TP badge and updates on completion (+4)
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_live_lore'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith((ref) async* {
+              yield currentUser;
+              yield* userCtrl.stream;
+            }),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: LoreEntryDetailScreen(entry: lore),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 8 TP'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 12 TP'), findsOneWidget);
+
+      // 4. SanctumScreen displays the updated 12 TP immediately
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_live_sanctum'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith((ref) async* {
+              yield currentUser;
+              yield* userCtrl.stream;
+            }),
+            authorSubmissionsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            authorLoreSubmissionsProvider(ArchiveDivision.realms).overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            authorLoreSubmissionsProvider(ArchiveDivision.groupsOfInterest)
+                .overrideWith((ref) => Stream.value(const [])),
+            authorLoreSubmissionsProvider(ArchiveDivision.entities).overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: const Scaffold(body: SanctumScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('✦ 12'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Admin can feature, reorder, and remove chapters across Artifact and Lore divisions in CouncilScreen',
     (tester) async {
       final fakeFs = _FakeCouncilFirestoreService();
@@ -3195,7 +3522,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chronicler_Vex'), findsOneWidget);
-      expect(find.text('The Seer · Level 3 · ✦ 400 TP'), findsOneWidget);
+      expect(find.text('The Scholar · Level 3 · ✦ 400 TP'), findsOneWidget);
       expect(find.text('Assign Level 4'), findsOneWidget);
       expect(find.text('Assign Level 5'), findsNothing);
       expect(find.text('Admin · The Overseer'), findsNothing);
@@ -3354,23 +3681,22 @@ void main() {
   );
 
   testWidgets(
-    'Sanctum renders 4 Level-2 branches at 25 TP and 2 Level-3 branches (The Seer / The Sage) for Level-3 users',
+    'Sanctum no longer renders branch selectors and displays pending or assigned Level 2/3 titles',
     (tester) async {
-      final lv2User = AppUser(
-        uid: 'u_lv2_branch',
+      final lv2Pending = AppUser(
+        uid: 'u_lv2_pending',
         displayName: 'Field_Scout',
         email: 'lv2@codex.org',
         role: UserRole.reader,
         truthPoints: 30,
-        vanguardBranch: 'The Observer',
         createdAt: DateTime(2026),
       );
       await tester.pumpWidget(
         ProviderScope(
-          key: const ValueKey('scope_lv2_branches'),
+          key: const ValueKey('scope_lv2_pending_sanctum'),
           overrides: [
             firebaseReadyProvider.overrideWith((ref) => false),
-            currentUserProvider.overrideWith((ref) => Stream.value(lv2User)),
+            currentUserProvider.overrideWith((ref) => Stream.value(lv2Pending)),
           ],
           child: MaterialApp(
             theme: CodexTheme.build(CodexThemeMode.dark),
@@ -3380,12 +3706,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('The Observer · Level 2'), findsOneWidget);
-      expect(find.text('LEVEL 2 VANGUARD BRANCH'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Adventurer'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Enforcer'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Architect'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Observer'), findsOneWidget);
+      expect(find.text('The Vanguard · Level 2'), findsOneWidget);
+      expect(find.text('LEVEL 2 VANGUARD BRANCH'), findsNothing);
+      expect(find.widgetWithText(CodexChip, 'The Adventurer'), findsNothing);
 
       final lv3User = AppUser(
         uid: 'u_lv3_branch',
@@ -3411,9 +3734,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('The Sage · Level 3'), findsOneWidget);
-      expect(find.text('LEVEL 3 ORDER BRANCH'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Seer'), findsOneWidget);
-      expect(find.widgetWithText(CodexChip, 'The Sage'), findsOneWidget);
+      expect(find.text('LEVEL 3 ORDER BRANCH'), findsNothing);
+      expect(find.widgetWithText(CodexChip, 'The Seer'), findsNothing);
     },
   );
 
@@ -3744,15 +4066,25 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: CodexTheme.build(CodexThemeMode.dark),
-          home: const Scaffold(body: AboutUsScreen()),
+        ProviderScope(
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(null)),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: const Scaffold(body: AboutUsScreen()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('THE LIVING ARCHIVE'), findsOneWidget);
       expect(find.text('01  /  Our history'), findsOneWidget);
+      expect(find.text('About the Codex Catalogue'), findsOneWidget);
+      expect(find.text('Our Origin & Mandate'), findsOneWidget);
+      expect(find.text('What We Discover & Gather'), findsOneWidget);
+      expect(find.text('Secrecy & Vigilance'), findsOneWidget);
       expect(find.text('Our goal'), findsOneWidget);
       expect(find.text('02  /  Category'), findsOneWidget);
       expect(find.text('Hierarchy Role'), findsOneWidget);
@@ -3800,6 +4132,384 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AboutRoleDetailScreen), findsNothing);
       expect(find.byType(AboutUsScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Level 2 user sees About Us notification badge, confirms permanent calling once, and indicates assigned role',
+    (tester) async {
+      final fakeFs = _FakeCouncilFirestoreService();
+      final pendingLv2 = AppUser(
+        uid: 'u_lv2_choose',
+        displayName: 'Vanguard_Trial',
+        email: 'vanguard@codex.org',
+        role: UserRole.reader,
+        truthPoints: 30,
+        createdAt: DateTime(2026),
+      );
+      final testUserProvider = StateProvider<AppUser?>((ref) => pendingLv2);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith((ref) => fakeFs),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(ref.watch(testUserProvider)),
+            ),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            for (final d in const [
+              ArchiveDivision.realms,
+              ArchiveDivision.groupsOfInterest,
+              ArchiveDivision.entities,
+            ])
+              liveApprovedLoreEntriesProvider(d)
+                  .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // About Us nav item shows pending badge '1'
+      expect(find.text('About Us'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+
+      await tester.tap(find.text('About Us'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CALLING AWAITS · LEVEL 2 THE VANGUARD'), findsOneWidget);
+      expect(
+        find.text('Current standing: The Vanguard (Unassigned)'),
+        findsOneWidget,
+      );
+      expect(find.text('CHOOSE ONE BELOW'), findsOneWidget);
+      expect(find.text('CHOOSE'), findsNWidgets(4));
+      expect(find.text('ASSIGNED'), findsNothing);
+
+      // Open Architect detail and choose permanent calling with confirmation
+      final architectCard = find.widgetWithText(AboutTarotCard, 'Architect');
+      await tester.ensureVisible(architectCard);
+      await tester.pumpAndSettle();
+      await tester.tap(architectCard);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose Architect as Calling'), findsOneWidget);
+      await tester.ensureVisible(find.text('Choose Architect as Calling'));
+      await tester.tap(find.text('Choose Architect as Calling'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Seal Calling: The Architect?'), findsOneWidget);
+      await tester.tap(find.text('Confirm Calling'));
+      await tester.pumpAndSettle();
+
+      expect(fakeFs.sealedBranches, [(uid: 'u_lv2_choose', branch: 'The Architect')]);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AboutRoleDetailScreen)),
+      );
+      container.read(testUserProvider.notifier).state = pendingLv2.copyWith(
+        vanguardBranch: 'The Architect',
+      );
+      await tester.pumpAndSettle();
+
+      // Detail screen now shows locked/assigned state and no choose button
+      expect(find.text('CURRENTLY ASSIGNED'), findsOneWidget);
+      expect(find.text('CALLING SEALED'), findsOneWidget);
+      expect(find.text('Choose Architect as Calling'), findsNothing);
+
+      await tester.ensureVisible(find.text('‹ About Us'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('‹ About Us'));
+      await tester.pumpAndSettle();
+
+      // Nav badge cleared, ASSIGNED shown on Architect card, sibling card locked
+      expect(find.text('1'), findsNothing);
+      expect(find.text('ASSIGNED'), findsOneWidget);
+      expect(find.text('The Architect · Level 2'), findsOneWidget);
+
+      final enforcerCard = find.widgetWithText(AboutTarotCard, 'Enforcer');
+      await tester.ensureVisible(enforcerCard);
+      await tester.pumpAndSettle();
+      await tester.tap(enforcerCard);
+      await tester.pumpAndSettle();
+
+      expect(find.text('CALLING LOCKED'), findsOneWidget);
+      expect(find.text('Choose Enforcer as Calling'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Level 3 user sees Scholar calling notification and ASSIGNED indicator once Sage is sealed',
+    (tester) async {
+      final pendingLv3 = AppUser(
+        uid: 'u_lv3_choose',
+        displayName: 'Scholar_Trial',
+        email: 'scholar@codex.org',
+        role: UserRole.reader,
+        truthPoints: 110,
+        vanguardBranch: 'The Architect',
+        createdAt: DateTime(2026),
+      );
+      final testUserProvider = StateProvider<AppUser?>((ref) => pendingLv3);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(ref.watch(testUserProvider)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: const Scaffold(body: AboutUsScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CALLING AWAITS · LEVEL 3 THE SCHOLAR'), findsOneWidget);
+      expect(
+        find.text('Current standing: The Scholar (Unassigned)'),
+        findsOneWidget,
+      );
+      expect(find.text('CHOOSE'), findsNWidgets(2));
+      expect(find.text('ASSIGNED'), findsNothing);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AboutUsScreen)),
+      );
+      container.read(testUserProvider.notifier).state = pendingLv3.copyWith(
+        authorBranch: 'The Sage',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CALLING AWAITS · LEVEL 3 THE SCHOLAR'), findsNothing);
+      expect(find.text('ASSIGNED'), findsOneWidget);
+      expect(find.text('The Sage · Level 3'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Assigned Keepers list renders inside role detail cards and ARCANA X renders the glitching Throne entry',
+    (tester) async {
+      final currentAdmin = AppUser(
+        uid: 'u_overseer_me',
+        displayName: 'ThirdTempest',
+        email: 'admin@codex.org',
+        role: UserRole.admin,
+        truthPoints: 320,
+        createdAt: DateTime(2026),
+      );
+      final roster = [
+        HierarchyRosterEntry(
+          uid: 'u_overseer_me',
+          displayName: 'ThirdTempest',
+          rankTitle: 'The Overseer',
+          assignedRoleId: 'overseer',
+          hierarchyLevel: 5,
+          truthPoints: 320,
+        ),
+        HierarchyRosterEntry(
+          uid: 'u_overseer_2',
+          displayName: 'Vespera',
+          rankTitle: 'The Overseer',
+          assignedRoleId: 'overseer',
+          hierarchyLevel: 5,
+          truthPoints: 410,
+        ),
+        HierarchyRosterEntry(
+          uid: 'u_arch_1',
+          displayName: 'Solon',
+          rankTitle: 'The Architect',
+          assignedRoleId: 'architect',
+          hierarchyLevel: 2,
+          truthPoints: 45,
+        ),
+      ];
+
+      final overseerRole = kAboutHierarchyTiers
+          .expand((t) => t.roles)
+          .firstWhere((r) => r.id == 'overseer');
+      final mysteryRole = kAboutHierarchyTiers
+          .expand((t) => t.roles)
+          .firstWhere((r) => r.isMystery);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_assigned_overseer'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(currentAdmin),
+            ),
+            allUsersProvider.overrideWith((ref) => Stream.value(const [])),
+            hierarchyRosterProvider.overrideWith((ref) => Stream.value(roster)),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: AboutRoleDetailScreen(role: overseerRole),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Assigned Keepers'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Vespera'), findsOneWidget);
+      expect(find.text('ThirdTempest'), findsOneWidget);
+      expect(find.text('YOU'), findsOneWidget);
+      expect(find.text('✦ 410 TP'), findsOneWidget);
+      expect(find.text('✦ 320 TP'), findsOneWidget);
+      expect(find.text('Solon'), findsNothing);
+
+      // ARCANA X (???) renders 1 glitching Throne entry with [DATA EXPUNGED] & [DATA CORRUPTED]
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_assigned_mystery'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(currentAdmin),
+            ),
+            allUsersProvider.overrideWith((ref) => Stream.value(const [])),
+            hierarchyRosterProvider.overrideWith((ref) => Stream.value(roster)),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: AboutRoleDetailScreen(role: mysteryRole),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1'), findsOneWidget);
+      expect(find.textContaining('[DATA EXPUNGED]'), findsAtLeastNWidgets(2));
+      expect(find.textContaining('[DATA CORRUPTED'), findsAtLeastNWidgets(2));
+      expect(find.text('Vespera'), findsNothing);
+      expect(find.text('ThirdTempest'), findsNothing);
+
+      // Admin also sees other Level 5 users from allUsersProvider even if hierarchy_roster fails
+      final promotedFromCouncil = AppUser(
+        uid: 'u_alucard',
+        displayName: 'Alucard, Son of Dracula',
+        email: 'alucard@codex.org',
+        role: UserRole.admin,
+        assignedLevel: 5,
+        truthPoints: 18,
+        createdAt: DateTime(2026),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_assigned_admin_fallback'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => true),
+            firestoreServiceProvider.overrideWith(
+              (ref) => _FakeCouncilFirestoreService(),
+            ),
+            currentUserProvider.overrideWith(
+              (ref) => Stream.value(currentAdmin),
+            ),
+            allUsersProvider.overrideWith(
+              (ref) => Stream.value([currentAdmin, promotedFromCouncil]),
+            ),
+            hierarchyRosterProvider.overrideWith(
+              (ref) => Stream.error(StateError('permission-denied')),
+            ),
+          ],
+          child: MaterialApp(
+            theme: CodexTheme.build(CodexThemeMode.dark),
+            home: AboutRoleDetailScreen(role: overseerRole),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alucard, Son of Dracula'), findsOneWidget);
+      expect(find.text('ThirdTempest'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Photosensitive warning gate appears before exploring Landing or Dashboard and toggles Safe Motion across the app',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('scope_photosensitive_gate'),
+          overrides: [
+            firebaseReadyProvider.overrideWith((ref) => false),
+            currentUserProvider.overrideWith((ref) => Stream.value(null)),
+            photosensitiveWarningAcknowledgedProvider.overrideWith(
+              (ref) => false,
+            ),
+            approvedArtifactsProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+          ],
+          child: const CodexCatalogueApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Warning gate blocks Landing & Dashboard until acknowledged
+      expect(find.text('PHOTOSENSITIVE & MOTION NOTICE'), findsOneWidget);
+      expect(find.text('Visual Effects Warning'), findsOneWidget);
+      expect(find.text('Performance Mode (Reduce Lag)'), findsOneWidget);
+      expect(find.byType(LandingScreen), findsNothing);
+      expect(find.text('GRAND ARCHIVE'), findsNothing);
+
+      // Enable Safe Motion & Continue
+      await tester.ensureVisible(find.text('Enable Safe Motion & Continue'));
+      await tester.tap(find.text('Enable Safe Motion & Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LandingScreen), findsOneWidget);
+      expect(find.text('Safe Motion: ON'), findsOneWidget);
+      expect(find.text('Perf Mode: OFF'), findsOneWidget);
+      final landingElement = tester.element(find.byType(LandingScreen));
+      expect(CodexRenderModeScope.isSafeMode(landingElement), isTrue);
+      expect(CodexRenderModeScope.isPerformanceMode(landingElement), isFalse);
+      // Safe Mode alone keeps Landing mist/runes active while Performance Mode disables them
+      expect(find.byType(EtherealMistOverlay), findsNWidgets(2));
+
+      // Enter Dashboard and verify Settings reflects Safe Mode ON & Performance Mode OFF
+      await tester.ensureVisible(find.text('Browse the Grand Archive'));
+      await tester.tap(find.text('Browse the Grand Archive'));
+      await tester.pumpAndSettle();
+      expect(find.text('GRAND ARCHIVE'), findsOneWidget);
+
+      await tester.tap(find.text('Sanctum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Photosensitive Safe Mode'), findsOneWidget);
+      expect(find.text('Performance Mode'), findsOneWidget);
+      final safeSwitch = find.byType(Switch).at(0);
+      final perfSwitch = find.byType(Switch).at(1);
+      await tester.ensureVisible(safeSwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(safeSwitch).value, isTrue);
+      expect(tester.widget<Switch>(perfSwitch).value, isFalse);
+
+      await tester.tap(safeSwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(safeSwitch).value, isFalse);
+      final settingsEl1 = tester.element(find.byType(SanctumSettingsScreen));
+      expect(CodexRenderModeScope.isSafeMode(settingsEl1), isFalse);
+      expect(CodexRenderModeScope.isPerformanceMode(settingsEl1), isFalse);
+
+      await tester.ensureVisible(perfSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(perfSwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(perfSwitch).value, isTrue);
+      final settingsEl2 = tester.element(find.byType(SanctumSettingsScreen));
+      expect(CodexRenderModeScope.isSafeMode(settingsEl2), isFalse);
+      expect(CodexRenderModeScope.isPerformanceMode(settingsEl2), isTrue);
     },
   );
 
@@ -5263,6 +5973,11 @@ void main() {
 }
 
 class _FakeCouncilFirestoreService implements FirestoreService {
+  _FakeCouncilFirestoreService({this.onTruthPointsUpdated});
+
+  @override
+  final void Function(String userId, int newTruthPoints)? onTruthPointsUpdated;
+
   final List<String> retractedIds = [];
   final List<String> rejectedIds = [];
   final List<String> deletedIds = [];
@@ -5275,6 +5990,32 @@ class _FakeCouncilFirestoreService implements FirestoreService {
   final List<FeaturedChapterEntry> featuredChapters = [];
   final List<({String uid, UserRole role, int? assignedLevel})>
   hierarchyUpdates = [];
+  final List<({String uid, String branch})> sealedBranches = [];
+
+  @override
+  Future<void> backfillHierarchyRoster(List<AppUser> users) async {}
+
+  @override
+  Future<void> updateUserBranch({
+    required AppUser user,
+    required String branch,
+  }) async {
+    final trimmed = branch.trim();
+    final level = user.hierarchyLevel;
+    final allowed = switch (level) {
+      2 => AppUser.level2Branches,
+      3 => AppUser.level3Branches,
+      _ => const <String>[],
+    };
+    if (!allowed.contains(trimmed)) {
+      throw ArgumentError('Invalid branch "$trimmed" for level $level.');
+    }
+    final alreadySealed = level == 3 ? user.authorBranch : user.vanguardBranch;
+    if (alreadySealed != null && allowed.contains(alreadySealed)) {
+      throw StateError('Calling already sealed as $alreadySealed.');
+    }
+    sealedBranches.add((uid: user.uid, branch: trimmed));
+  }
 
   @override
   Future<void> updateUserHierarchy({
@@ -5316,6 +6057,7 @@ class _FakeCouncilFirestoreService implements FirestoreService {
   final List<Artifact> submittedArtifactRevisions = [];
   final List<String> rejectedArtifactRevisionIds = [];
   final Map<String, Artifact> artifactsById = {};
+  final Map<String, LoreEntry> loreEntriesById = {};
   final Map<String, int> votesByKey = {};
   final Map<String, int> tpByClaimKey = {};
   int get totalAwardedTp => tpByClaimKey.values.fold(0, (a, b) => a + b);
@@ -5323,6 +6065,12 @@ class _FakeCouncilFirestoreService implements FirestoreService {
   @override
   Stream<Artifact?> watchArtifactById(String id) =>
       Stream.value(artifactsById[id]);
+
+  @override
+  Stream<LoreEntry?> watchLoreEntryById(
+    ArchiveDivision division,
+    String entryId,
+  ) => Stream.value(loreEntriesById[entryId]);
 
   @override
   Stream<int> watchUserVote(String artifactId, String userId) =>
@@ -5350,6 +6098,7 @@ class _FakeCouncilFirestoreService implements FirestoreService {
   }) async {
     if (tpByClaimKey.containsKey(claimKey)) return 0;
     tpByClaimKey[claimKey] = points;
+    onTruthPointsUpdated?.call(userId, totalAwardedTp);
     return points;
   }
 

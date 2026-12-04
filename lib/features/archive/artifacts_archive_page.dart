@@ -6,6 +6,7 @@ import '../../core/theme/codex_tokens.dart';
 import '../../models/app_user.dart';
 import '../../models/artifact.dart';
 import '../../providers/codex_providers.dart';
+import '../../services/auth_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_reading_portal.dart';
@@ -80,11 +81,15 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
     );
     if (ref.read(firebaseReadyProvider)) {
       final fs = ref.read(firestoreServiceProvider);
+      final targetUid = user.uid;
       unawaited(
         Future<void>.delayed(const Duration(milliseconds: 900), () async {
+          if (!mounted) return;
+          final activeUser = ref.read(currentUserProvider).valueOrNull;
+          if (activeUser != null && activeUser.uid != targetUid) return;
           try {
             final awarded = await fs.awardTruthPointsOnce(
-              userId: user.uid,
+              userId: targetUid,
               claimKey: CodexTruthPoints.artifactOpenClaim(artifact.id),
               points: CodexTruthPoints.storyOpen,
             );
@@ -96,6 +101,9 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
             }
           } catch (e) {
             debugPrint('TP open claim failed: $e');
+            if (context.mounted) {
+              showCodexToast(context, AuthService.formatAuthError(e));
+            }
           }
         }),
       );
@@ -259,21 +267,7 @@ class _ArtifactsArchivePageState extends ConsumerState<ArtifactsArchivePage>
                 ),
               ),
               if (user != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surface.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: p.accent.withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    '✦ ${user.truthPoints} TP',
-                    style: CodexTypography.chip(p.accent),
-                  ),
-                ),
+                CodexTruthPointsBadge(truthPoints: user.truthPoints),
             ],
           ),
           const SizedBox(height: 14),

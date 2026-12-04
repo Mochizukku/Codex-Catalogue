@@ -56,6 +56,59 @@ service cloud.firestore {
           && currentTruthPoints(userDoc()) >= 25);
     }
 
+    function isValidSelfUserUpdate(userId) {
+      let allowedKeys = [
+        'displayName',
+        'truthPoints',
+        'vanguardBranch',
+        'authorBranch',
+        'inUniverseRole',
+        'bookmarkedArtifactIds'
+      ];
+      let vanguardChanged =
+        request.resource.data.get('vanguardBranch', null) != resource.data.get('vanguardBranch', null);
+      let authorChanged =
+        request.resource.data.get('authorBranch', null) != resource.data.get('authorBranch', null);
+      let validVanguardLock =
+        resource.data.get('vanguardBranch', null) == null
+        && currentTruthPoints(resource.data) >= 25
+        && currentTruthPoints(resource.data) < 100
+        && currentUserRole(resource.data) == 'READER'
+        && resource.data.get('assignedLevel', null) == null
+        && request.resource.data.vanguardBranch in [
+          'The Adventurer',
+          'The Enforcer',
+          'The Architect',
+          'The Observer'
+        ]
+        && request.resource.data.get('inUniverseRole', '') == request.resource.data.vanguardBranch;
+      let validAuthorLock =
+        resource.data.get('authorBranch', null) == null
+        && (currentTruthPoints(resource.data) >= 100
+            || currentUserRole(resource.data) == 'AUTHOR'
+            || resource.data.get('assignedLevel', null) == 3)
+        && !(currentUserRole(resource.data) in ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'])
+        && request.resource.data.authorBranch in ['The Seer', 'The Sage']
+        && request.resource.data.get('inUniverseRole', '') == request.resource.data.authorBranch;
+
+      return request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys)
+        && request.resource.data.get('role', 'READER') == currentUserRole(resource.data)
+        && request.resource.data.get('assignedLevel', null) == resource.data.get('assignedLevel', null)
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 40
+        && (!('truthPoints' in request.resource.data)
+            || request.resource.data.truthPoints is int
+            || request.resource.data.truthPoints is float)
+        && currentTruthPoints(request.resource.data) >= currentTruthPoints(resource.data)
+        && currentTruthPoints(request.resource.data) <= currentTruthPoints(resource.data) + 5
+        && (!vanguardChanged || validVanguardLock)
+        && (!authorChanged || validAuthorLock)
+        && ((vanguardChanged || authorChanged)
+            || request.resource.data.get('inUniverseRole', '') == resource.data.get('inUniverseRole', ''));
+    }
+
     // Users collection
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isCouncil());
@@ -63,6 +116,9 @@ service cloud.firestore {
         && request.auth.uid == userId
         && request.resource.data.role == 'READER'
         && request.resource.data.truthPoints == 0
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 40
         && (!('assignedLevel' in request.resource.data)
             || request.resource.data.assignedLevel == null);
       allow update: if isSignedIn() && (
@@ -74,14 +130,7 @@ service cloud.firestore {
           && (!('assignedLevel' in request.resource.data)
               || request.resource.data.assignedLevel == null
               || request.resource.data.assignedLevel <= 4)) ||
-        (request.auth.uid == userId
-          && request.resource.data.get('role', 'READER') == currentUserRole(resource.data)
-          && request.resource.data.get('assignedLevel', null) == resource.data.get('assignedLevel', null)
-          && (!('truthPoints' in request.resource.data)
-              || request.resource.data.truthPoints is int
-              || request.resource.data.truthPoints is float)
-          && currentTruthPoints(request.resource.data) >= currentTruthPoints(resource.data)
-          && currentTruthPoints(request.resource.data) <= currentTruthPoints(resource.data) + 5)
+        isValidSelfUserUpdate(userId)
       );
 
       // One-time Truth Point claims (create-only; blocks repeat farming)
@@ -95,16 +144,42 @@ service cloud.firestore {
       }
     }
 
+    // Public hierarchy roster (privacy-safe display snapshot without emails)
+    match /hierarchy_roster/{userId} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && (
+        isAdmin() ||
+        (request.auth.uid == userId
+          && request.resource.data.keys().hasOnly([
+            'displayName',
+            'rankTitle',
+            'assignedRoleId',
+            'hierarchyLevel',
+            'truthPoints',
+            'updatedAt'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.rankTitle is string
+          && request.resource.data.hierarchyLevel is int
+          && request.resource.data.hierarchyLevel >= 1
+          && request.resource.data.hierarchyLevel <= 5
+          && (request.resource.data.hierarchyLevel <= 3 || isCouncil())
+          && (request.resource.data.assignedRoleId != 'inquisitor' || isCouncil())
+          && (request.resource.data.assignedRoleId != 'overseer' || isAdmin()))
+      );
+      allow delete: if isAdmin();
+    }
+
     // Lore configuration
     match /lore_config/{docId} {
       allow read: if true;
       allow write: if isCouncil();
     }
 
-    // Admin-only GitHub credentials
+    // Admin-only GitHub credentials (excluded from Moderators and non-Admin roles)
     match /admin_secrets/{docId} {
-      allow read: if isCouncil();
-      allow write: if isAdmin();
+      allow get, write: if isAdmin();
+      allow list: if false;
     }
 
     // Artifacts catalog
@@ -140,10 +215,21 @@ service cloud.firestore {
           && request.resource.data.status == 'APPROVED'
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['hasPendingRevision', 'pendingRevision', 'updatedAt'])) ||
-        // Authenticated readers updating vote counters & auto-flag visibility only
+        // Authenticated readers updating vote counters & auto-flag visibility only (bounded +/-1)
         (resource.data.status == 'APPROVED'
           && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['upvotes', 'downvotes', 'rating', 'visibility', 'updatedAt']))
+              .hasOnly(['upvotes', 'downvotes', 'rating', 'visibility', 'updatedAt'])
+          && request.resource.data.upvotes is int
+          && request.resource.data.downvotes is int
+          && request.resource.data.rating is int
+          && request.resource.data.upvotes >= 0
+          && request.resource.data.downvotes >= 0
+          && request.resource.data.upvotes >= resource.data.get('upvotes', 0) - 1
+          && request.resource.data.upvotes <= resource.data.get('upvotes', 0) + 1
+          && request.resource.data.downvotes >= resource.data.get('downvotes', 0) - 1
+          && request.resource.data.downvotes <= resource.data.get('downvotes', 0) + 1
+          && request.resource.data.rating == request.resource.data.upvotes - request.resource.data.downvotes
+          && request.resource.data.visibility in ['PUBLIC', 'FLAGGED'])
       );
 
       allow delete: if isAdmin()

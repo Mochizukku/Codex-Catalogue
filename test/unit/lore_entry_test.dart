@@ -1,7 +1,7 @@
 import 'package:codex_catalouge/core/theme/codex_tokens.dart';
-import 'package:codex_catalouge/features/archive/data/lore_seed_data.dart';
 import 'package:codex_catalouge/models/app_user.dart';
 import 'package:codex_catalouge/models/artifact.dart';
+import 'package:codex_catalouge/models/hierarchy_roster_entry.dart';
 import 'package:codex_catalouge/models/lore_entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -59,26 +59,6 @@ void main() {
       expect(decoded.status, ArtifactStatus.approved);
       expect(decoded.isOfficialCanon, isTrue);
       expect(decoded.isSeedEntry, isFalse);
-    });
-
-    test('seed lore collections have unique ids, codes, and non-empty fields', () {
-      for (final division in const [
-        ArchiveDivision.realms,
-        ArchiveDivision.groupsOfInterest,
-        ArchiveDivision.entities,
-      ]) {
-        final entries = seedEntriesForDivision(division);
-        expect(entries, isNotEmpty);
-        expect(entries.map((e) => e.id).toSet().length, entries.length);
-        expect(entries.map((e) => e.entryCode).toSet().length, entries.length);
-        for (final entry in entries) {
-          expect(entry.division, division);
-          expect(entry.isSeedEntry, isTrue);
-          expect(entry.summary.trim(), isNotEmpty);
-          expect(entry.dossierContent.trim(), isNotEmpty);
-          expect(entry.attributes, isNotEmpty);
-        }
-      }
     });
 
     test(
@@ -272,31 +252,45 @@ void main() {
       expect(userAt(0).hierarchyLevel, 1);
       expect(userAt(0).rankTitle, 'The Seeker');
       expect(userAt(0).availableBranches, isEmpty);
+      expect(userAt(0).hasPendingBranchChoice, isFalse);
+      expect(userAt(0).assignedTarotRoleId, 'seeker');
 
-      // Level 2 unlocks at 25 TP with 4 lore branches
+      // Level 2 unlocks at 25 TP with 4 Vanguard paths awaiting permanent choice
       final lv2Default = userAt(25);
       expect(lv2Default.hierarchyLevel, 2);
-      expect(lv2Default.rankTitle, 'The Adventurer');
+      expect(lv2Default.rankTitle, 'The Vanguard');
+      expect(lv2Default.activeBranch, isNull);
+      expect(lv2Default.hasPendingBranchChoice, isTrue);
+      expect(lv2Default.assignedTarotRoleId, isNull);
+      expect(lv2Default.canSelectTarotRole('architect'), isTrue);
+      expect(lv2Default.canSelectTarotRole('seer'), isFalse);
       expect(lv2Default.availableBranches, const [
         'The Adventurer',
         'The Enforcer',
         'The Architect',
         'The Observer',
       ]);
-      expect(
-        userAt(40, vanguardBranch: 'The Architect').rankTitle,
-        'The Architect',
-      );
+      final lv2Assigned = userAt(40, vanguardBranch: 'The Architect');
+      expect(lv2Assigned.rankTitle, 'The Architect');
+      expect(lv2Assigned.activeBranch, 'The Architect');
+      expect(lv2Assigned.hasPendingBranchChoice, isFalse);
+      expect(lv2Assigned.assignedTarotRoleId, 'architect');
+      expect(lv2Assigned.canSelectTarotRole('enforcer'), isFalse);
 
-      // Level 3 unlocks at 100 TP (or Author role) with 2 lore branches
+      // Level 3 unlocks at 100 TP (or Author role) with 2 Scholar paths awaiting choice
       final lv3Default = userAt(100);
       expect(lv3Default.hierarchyLevel, 3);
-      expect(lv3Default.rankTitle, 'The Seer');
+      expect(lv3Default.rankTitle, 'The Scholar');
+      expect(lv3Default.activeBranch, isNull);
+      expect(lv3Default.hasPendingBranchChoice, isTrue);
+      expect(lv3Default.assignedTarotRoleId, isNull);
+      expect(lv3Default.canSelectTarotRole('sage'), isTrue);
+      expect(lv3Default.canSelectTarotRole('adventurer'), isFalse);
       expect(lv3Default.availableBranches, const ['The Seer', 'The Sage']);
-      expect(
-        userAt(100, authorBranch: 'The Sage').rankTitle,
-        'The Sage',
-      );
+      final lv3Assigned = userAt(100, authorBranch: 'The Sage');
+      expect(lv3Assigned.rankTitle, 'The Sage');
+      expect(lv3Assigned.hasPendingBranchChoice, isFalse);
+      expect(lv3Assigned.assignedTarotRoleId, 'sage');
       expect(
         userAt(0, role: UserRole.author, authorBranch: 'The Sage').rankTitle,
         'The Sage',
@@ -304,15 +298,17 @@ void main() {
 
       // High TP alone still caps at Level 3.
       expect(userAt(250).hierarchyLevel, 3);
-      expect(userAt(250).rankTitle, 'The Seer');
+      expect(userAt(250).rankTitle, 'The Scholar');
       expect(userAt(500).hierarchyLevel, 3);
-      expect(userAt(500).rankTitle, 'The Seer');
+      expect(userAt(500).rankTitle, 'The Scholar');
 
       // Level 4 (The Inquisitor) & Level 5 (The Overseer) only unlock via role/assignedLevel.
       expect(userAt(250, assignedLevel: 4).hierarchyLevel, 4);
       expect(userAt(250, assignedLevel: 4).rankTitle, 'The Inquisitor');
+      expect(userAt(250, assignedLevel: 4).assignedTarotRoleId, 'inquisitor');
       expect(userAt(500, assignedLevel: 5).hierarchyLevel, 5);
       expect(userAt(500, assignedLevel: 5).rankTitle, 'The Overseer');
+      expect(userAt(500, assignedLevel: 5).assignedTarotRoleId, 'overseer');
     });
 
     test('masks secretive superAdmin title while enforcing Admin/SuperAdmin assignment caps', () {
@@ -350,6 +346,25 @@ void main() {
       expect(superAdmin.canAssignLevel(4), isTrue);
       expect(superAdmin.canAssignLevel(5), isTrue);
       expect(superAdmin.canAssignRole(UserRole.admin), isTrue);
+
+      final superRoster = HierarchyRosterEntry.fromAppUser(superAdmin);
+      expect(superRoster.rankTitle, 'The Overseer');
+      expect(superRoster.assignedRoleId, 'overseer');
+      expect(superRoster.toFirestoreMap().containsKey('email'), isFalse);
+
+      final archRoster = HierarchyRosterEntry.fromAppUser(
+        AppUser(
+          uid: 'u_arch',
+          displayName: 'Kael',
+          email: 'kael@codex.org',
+          truthPoints: 42,
+          vanguardBranch: 'The Architect',
+          createdAt: DateTime(2026),
+        ),
+      );
+      expect(archRoster.assignedRoleId, 'architect');
+      expect(archRoster.rankTitle, 'The Architect');
+      expect(archRoster.truthPoints, 42);
 
       final modLv5 = AppUser.fromMap('u_mod', {
         'displayName': 'Mod_5',

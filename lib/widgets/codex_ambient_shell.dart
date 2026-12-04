@@ -8,6 +8,42 @@ import 'codex_backdrop_painters.dart';
 bool get _isWidgetTestBinding =>
     WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+class CodexRenderModeScope extends InheritedWidget {
+  const CodexRenderModeScope({
+    super.key,
+    required this.safeMode,
+    required this.performanceMode,
+    required super.child,
+  });
+
+  final bool safeMode;
+  final bool performanceMode;
+
+  static ({bool safeMode, bool performanceMode}) of(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<CodexRenderModeScope>();
+    return (
+      safeMode: scope?.safeMode ?? false,
+      performanceMode: scope?.performanceMode ?? false,
+    );
+  }
+
+  /// True when photosensitive/flashing effects should be suppressed.
+  static bool isSafeMode(BuildContext context) =>
+      (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+      of(context).safeMode;
+
+  /// True when heavy GPU/CPU shaders, particles, and blurs should be skipped.
+  static bool isPerformanceMode(BuildContext context) =>
+      (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+      of(context).performanceMode;
+
+  @override
+  bool updateShouldNotify(covariant CodexRenderModeScope oldWidget) =>
+      oldWidget.safeMode != safeMode ||
+      oldWidget.performanceMode != performanceMode;
+}
+
 class CodexBackdropScope extends InheritedWidget {
   const CodexBackdropScope({
     super.key,
@@ -144,8 +180,7 @@ class _ImmersiveBackdropViewState extends State<_ImmersiveBackdropView>
     final ctrl = _ctrl;
     if (ctrl == null) return;
     final disabled =
-        (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
-        _isWidgetTestBinding;
+        CodexRenderModeScope.isPerformanceMode(context) || _isWidgetTestBinding;
     if (disabled) {
       ctrl.stop();
       ctrl.value = 0.35;

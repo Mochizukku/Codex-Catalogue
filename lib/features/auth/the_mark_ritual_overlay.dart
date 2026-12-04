@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/codex_tokens.dart';
+import '../../widgets/codex_ambient_shell.dart';
 
 /// Holds persistent pre-baked geometry & GPU layer textures for the Sign Up
 /// ("The Mark") and Sign In ("Sanctum Awakening") rituals so playing either
@@ -97,7 +98,8 @@ void _showRitualOverlay(
   )
   painterBuilder,
 }) {
-  if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+  if (CodexRenderModeScope.isSafeMode(context) ||
+      CodexRenderModeScope.isPerformanceMode(context)) {
     onPeak();
     return;
   }

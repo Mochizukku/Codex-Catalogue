@@ -7,6 +7,7 @@ import '../../core/theme/codex_tokens.dart';
 import '../../models/app_user.dart';
 import '../../models/lore_entry.dart';
 import '../../providers/codex_providers.dart';
+import '../../services/auth_service.dart';
 import '../../widgets/codex_ambient_shell.dart';
 import '../../widgets/codex_components.dart';
 import '../../widgets/codex_reading_portal.dart';
@@ -80,11 +81,15 @@ class _LoreDivisionPageState extends ConsumerState<LoreDivisionPage>
     );
     if (ref.read(firebaseReadyProvider)) {
       final fs = ref.read(firestoreServiceProvider);
+      final targetUid = user.uid;
       unawaited(
         Future<void>.delayed(const Duration(milliseconds: 900), () async {
+          if (!mounted) return;
+          final activeUser = ref.read(currentUserProvider).valueOrNull;
+          if (activeUser != null && activeUser.uid != targetUid) return;
           try {
             final awarded = await fs.awardTruthPointsOnce(
-              userId: user.uid,
+              userId: targetUid,
               claimKey: CodexTruthPoints.loreOpenClaim(
                 entry.division,
                 entry.id,
@@ -99,6 +104,9 @@ class _LoreDivisionPageState extends ConsumerState<LoreDivisionPage>
             }
           } catch (e) {
             debugPrint('TP open claim failed: $e');
+            if (context.mounted) {
+              showCodexToast(context, AuthService.formatAuthError(e));
+            }
           }
         }),
       );
@@ -184,21 +192,7 @@ class _LoreDivisionPageState extends ConsumerState<LoreDivisionPage>
                 ),
               ),
               if (user != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surface.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: p.accent.withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    '✦ ${user.truthPoints} TP',
-                    style: CodexTypography.chip(p.accent),
-                  ),
-                ),
+                CodexTruthPointsBadge(truthPoints: user.truthPoints),
             ],
           ),
           const SizedBox(height: 14),
@@ -274,7 +268,9 @@ class _LoreDivisionPageState extends ConsumerState<LoreDivisionPage>
                                   child: CodexSectionCard(
                                     padding: const EdgeInsets.all(22),
                                     child: Text(
-                                      'No ${div.pluralNoun.toLowerCase()} match the current filters.',
+                                      value.isEmpty
+                                          ? 'No ${div.pluralNoun.toLowerCase()} have been archived yet.'
+                                          : 'No ${div.pluralNoun.toLowerCase()} match the current filters.',
                                       textAlign: TextAlign.center,
                                       style: CodexTypography.body(p.textMuted),
                                     ),

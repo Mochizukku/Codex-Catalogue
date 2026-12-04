@@ -219,8 +219,10 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
     final user = userAsync.hasError ? null : userAsync.valueOrNull;
     final themeMode = ref.watch(globalThemeModeProvider);
     final readerFontSize = ref.watch(readerFontSizeProvider);
+    final safeMode = ref.watch(photosensitiveSafeModeProvider);
+    final perfMode = ref.watch(performanceModeProvider);
 
-    if (user != null && user.role.isCouncil) {
+    if (user != null && user.role.isAdmin) {
       _loadGithubConfig();
     }
 
@@ -343,6 +345,73 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    CodexSectionCard(
+                      padding: const EdgeInsets.all(15),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Photosensitive Safe Mode',
+                                  style: CodexTypography.button(p.textPrimary),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Stops flickering, glitching, pulsing text effects, and bright screen-flash transitions.',
+                                  style: CodexTypography.metadata(p.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Switch.adaptive(
+                            value: safeMode,
+                            activeThumbColor: p.accent,
+                            activeTrackColor: p.accent.withValues(alpha: 0.4),
+                            onChanged: (next) =>
+                                CodexAccessibilityPrefs.setSafeMode(ref, next),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    CodexSectionCard(
+                      padding: const EdgeInsets.all(15),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Performance Mode',
+                                  style: CodexTypography.button(p.textPrimary),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Stops background mist, floating particles, blur effects, and heavy shaders to reduce lag on slower devices.',
+                                  style: CodexTypography.metadata(p.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Switch.adaptive(
+                            value: perfMode,
+                            activeThumbColor: p.accent,
+                            activeTrackColor: p.accent.withValues(alpha: 0.4),
+                            onChanged: (next) =>
+                                CodexAccessibilityPrefs.setPerformanceMode(
+                                  ref,
+                                  next,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (user != null) ...[
                       const SizedBox(height: 14),
                       CodexSectionCard(
@@ -402,7 +471,7 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                         ),
                       ),
                     ],
-                    if (user != null && user.role.isCouncil) ...[
+                    if (user != null && user.role.isAdmin) ...[
                       const SizedBox(height: 14),
                       CodexSectionCard(
                         padding: const EdgeInsets.all(15),
@@ -415,9 +484,7 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              user.role.isAdmin
-                                  ? 'Shared globally across all Council admins & moderators via Firestore (admin_secrets/github).'
-                                  : 'Shared global relic repository managed by Admins.',
+                              'Shared exclusively with Admins & Super Admin via Firestore (admin_secrets/github).',
                               style: CodexTypography.metadata(p.textMuted),
                             ),
                             const SizedBox(height: 10),

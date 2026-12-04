@@ -66,21 +66,7 @@ class ArchiveHubPage extends ConsumerWidget {
                   ),
                 )
               else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surface.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: p.accent.withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    '✦ ${user.truthPoints} TP',
-                    style: CodexTypography.chip(p.accent),
-                  ),
-                ),
+                CodexTruthPointsBadge(truthPoints: user.truthPoints),
             ],
           ),
           const SizedBox(height: 16),

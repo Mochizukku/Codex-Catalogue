@@ -225,6 +225,12 @@ class _CouncilScreenState extends ConsumerState<CouncilScreen> {
         String? rawUrl;
         final staged = item.stagedImageBase64;
         if (staged != null && staged.isNotEmpty) {
+          final actor = ref.read(currentUserProvider).valueOrNull;
+          if (actor != null && !actor.role.isAdmin) {
+            throw StateError(
+              'Relic image upload requires Admin or Super Admin clearance.',
+            );
+          }
           rawUrl = await ref
               .read(githubImageServiceProvider)
               .commitRelicImage(

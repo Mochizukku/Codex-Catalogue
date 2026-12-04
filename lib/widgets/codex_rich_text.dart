@@ -7,6 +7,7 @@ import '../core/markup/codex_markup.dart';
 import '../core/theme/codex_theme.dart';
 import '../core/theme/codex_tokens.dart';
 import '../providers/codex_providers.dart';
+import 'codex_ambient_shell.dart';
 import 'codex_components.dart' show showCodexToast;
 
 final _leadingIndentRegex = RegExp(r'(^|\n)( +)');
@@ -192,7 +193,7 @@ class _CodexRichTextState extends State<CodexRichText>
     )..addListener(_onClockTick);
 
     final disabled =
-        (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+        CodexRenderModeScope.isSafeMode(context) ||
         _isWidgetTestBinding ||
         !_inViewport;
     if (disabled) {

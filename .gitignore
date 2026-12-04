@@ -49,3 +49,6 @@ app.*.map.json
 
 /lib/firebase_options.dart
 presentation.html
+*.jks
+*.keystore
+/android/key.properties

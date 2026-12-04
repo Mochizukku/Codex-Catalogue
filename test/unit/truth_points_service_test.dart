@@ -1,18 +1,124 @@
 // ignore_for_file: subtype_of_sealed_class
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:codex_catalouge/features/archive/codex_link_navigator.dart';
 import 'package:codex_catalouge/models/app_user.dart';
 import 'package:codex_catalouge/models/artifact.dart';
+import 'package:codex_catalouge/services/auth_service.dart';
 import 'package:codex_catalouge/services/firestore_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FakeFirebaseUser implements User {
+  _FakeFirebaseUser({
+    required this.uid,
+    this.email = 'seeker@codex.org',
+  });
+
+  @override
+  final String uid;
+  @override
+  final String? email;
+  @override
+  String? get displayName => 'Seeker';
+
+  @override
+  Future<void> updateDisplayName(String? displayName) async {}
+
+  @override
+  Future<void> delete() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeFirebaseAuth implements FirebaseAuth {
+  final StreamController<User?> _authController =
+      StreamController<User?>.broadcast();
+  User? _currentUser;
+
+  @override
+  User? get currentUser => _currentUser;
+
+  @override
+  Stream<User?> authStateChanges() async* {
+    yield _currentUser;
+    yield* _authController.stream;
+  }
+
+  void setUser(User? user) {
+    _currentUser = user;
+    _authController.add(user);
+  }
+
+  Future<void> dispose() => _authController.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _InMemoryFirestore implements FirebaseFirestore {
   final Map<String, Map<String, dynamic>> docs = {};
+  final Map<String, StreamController<DocumentSnapshot<Map<String, dynamic>>>>
+  _docControllers = {};
+  final Map<String, List<Object>> _queuedSnapshotErrors = {};
 
   void seedDoc(String path, Map<String, dynamic> data) {
     docs[path] = Map<String, dynamic>.from(data);
+    _emitDoc(path);
+  }
+
+  void queueSnapshotError(String path, Object error) {
+    _queuedSnapshotErrors.putIfAbsent(path, () => []).add(error);
+  }
+
+  void _emitDoc(String path) {
+    final ctrl = _docControllers[path];
+    if (ctrl == null || ctrl.isClosed) return;
+    final id = path.split('/').last;
+    final raw = docs[path];
+    ctrl.add(
+      _InMemoryDocSnap(id, raw == null ? null : Map<String, dynamic>.from(raw)),
+    );
+  }
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchDoc(String path) {
+    final queued = _queuedSnapshotErrors[path];
+    if (queued != null && queued.isNotEmpty) {
+      final err = queued.removeAt(0);
+      final id = path.split('/').last;
+      final raw = docs[path];
+      return Stream<DocumentSnapshot<Map<String, dynamic>>>.multi((emitter) {
+        emitter.add(
+          _InMemoryDocSnap(
+            id,
+            raw == null ? null : Map<String, dynamic>.from(raw),
+          ),
+        );
+        emitter.addError(err);
+        emitter.close();
+      });
+    }
+    final ctrl = _docControllers.putIfAbsent(
+      path,
+      () => StreamController<DocumentSnapshot<Map<String, dynamic>>>.broadcast(),
+    );
+    return Stream<DocumentSnapshot<Map<String, dynamic>>>.multi((emitter) {
+      final id = path.split('/').last;
+      final raw = docs[path];
+      emitter.add(
+        _InMemoryDocSnap(id, raw == null ? null : Map<String, dynamic>.from(raw)),
+      );
+      final sub = ctrl.stream.listen(
+        emitter.add,
+        onError: emitter.addError,
+        onDone: emitter.close,
+      );
+      emitter.onCancel = sub.cancel;
+    });
   }
 
   @override
@@ -82,7 +188,14 @@ class _InMemoryDocRef implements DocumentReference<Map<String, dynamic>> {
     } else {
       db.docs[path] = Map<String, dynamic>.from(data);
     }
+    db._emitDoc(path);
   }
+
+  @override
+  Stream<DocumentSnapshot<Map<String, dynamic>>> snapshots({
+    bool includeMetadataChanges = false,
+    ListenSource source = ListenSource.defaultSource,
+  }) => db.watchDoc(path);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -143,6 +256,7 @@ class _InMemoryTransaction implements Transaction {
       } else {
         db.docs[documentReference.path] = map;
       }
+      db._emitDoc(documentReference.path);
     });
     return this;
   }
@@ -163,6 +277,7 @@ class _InMemoryTransaction implements Transaction {
         );
       }
       db.docs[documentReference.path] = {...existing, ...map};
+      db._emitDoc(documentReference.path);
     });
     return this;
   }
@@ -288,6 +403,67 @@ void main() {
       expect(db.docs['artifacts/art_1']?['downvotes'], 1);
       expect(db.docs['artifacts/art_1']?['rating'], -1);
     });
+
+    test(
+      'AuthService.watchCurrentUser recovers from transient snapshot error and emits live TP updates',
+      () async {
+        final db = _InMemoryFirestore();
+        final auth = _FakeFirebaseAuth();
+        addTearDown(auth.dispose);
+
+        db.seedDoc(
+          'users/u_live',
+          AppUser.newReaderFirestoreMap(
+            displayName: 'New_Seeker',
+            email: 'new@codex.org',
+            createdAt: DateTime(2026),
+          ),
+        );
+        db.queueSnapshotError(
+          'users/u_live',
+          FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+            message: 'Transient auth token propagation delay',
+          ),
+        );
+
+        final authService = AuthService(auth: auth, firestore: db);
+        final fs = FirestoreService(
+          firestore: db,
+          onTruthPointsUpdated: authService.notifyUserTruthPointsUpdated,
+        );
+
+        final emittedTp = <int>[];
+        final sub = authService.watchCurrentUser().listen((user) {
+          if (user != null) emittedTp.add(user.truthPoints);
+        });
+        addTearDown(sub.cancel);
+
+        auth.setUser(_FakeFirebaseUser(uid: 'u_live', email: 'new@codex.org'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(emittedTp, [0]);
+
+        // Wait past the 250ms retry backoff so watchCurrentUser re-subscribes
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await fs.awardTruthPointsOnce(
+          userId: 'u_live',
+          claimKey: CodexTruthPoints.artifactOpenClaim('art_live_1'),
+          points: CodexTruthPoints.storyOpen,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(emittedTp.last, 2);
+
+        await fs.awardTruthPointsOnce(
+          userId: 'u_live',
+          claimKey: CodexTruthPoints.artifactCompleteClaim('art_live_1'),
+          points: CodexTruthPoints.storyComplete,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(emittedTp.last, 6);
+      },
+    );
   });
 
   testWidgets('CodexReadCompletionTracker retries after failure and stops once succeeded', (tester) async {

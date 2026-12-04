@@ -3,16 +3,20 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/app_user.dart';
 import '../models/artifact.dart';
+import '../models/hierarchy_roster_entry.dart';
 import '../models/lore_config.dart';
 import '../models/lore_entry.dart';
 
 class FirestoreService {
-  FirestoreService({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  FirestoreService({
+    FirebaseFirestore? firestore,
+    this.onTruthPointsUpdated,
+  }) : _db = firestore ?? FirebaseFirestore.instance;
 
   static const int _missingUserSentinel = -1;
 
   final FirebaseFirestore _db;
+  final void Function(String userId, int newTruthPoints)? onTruthPointsUpdated;
 
   CollectionReference<Map<String, dynamic>> get _artifacts =>
       _db.collection('artifacts');
@@ -254,7 +258,9 @@ class FirestoreService {
         .collection('tp_claims')
         .doc(CodexTruthPoints.voteArtifactClaim(artifactId));
 
+    int? updatedTruthPoints;
     Future<int> runVoteTransaction() => _db.runTransaction((tx) async {
+      updatedTruthPoints = null;
       final artSnap = await tx.get(artRef);
       if (!artSnap.exists || artSnap.data() == null) return 0;
       final voteSnap = await tx.get(voteRef);
@@ -298,22 +304,27 @@ class FirestoreService {
         awarded = CodexTruthPoints.voteArtifact;
         final currentTp =
             (userSnap.data()!['truthPoints'] as num?)?.toInt() ?? 0;
+        final nextTp = currentTp + awarded;
+        updatedTruthPoints = nextTp;
         tx.set(claimRef, {
           'points': awarded,
           'claimedAt': FieldValue.serverTimestamp(),
         });
         tx.update(userRef, {
-          'truthPoints': currentTp + awarded,
+          'truthPoints': nextTp,
         });
       }
       return awarded;
     });
 
-    final result = await runVoteTransaction();
+    var result = await runVoteTransaction();
     if (result == _missingUserSentinel) {
       await _ensureUserDocExists(userId);
       final retryResult = await runVoteTransaction();
-      return retryResult < 0 ? 0 : retryResult;
+      result = retryResult < 0 ? 0 : retryResult;
+    }
+    if (result > 0 && updatedTruthPoints != null) {
+      onTruthPointsUpdated?.call(userId, updatedTruthPoints!);
     }
     return result;
   }
@@ -539,16 +550,13 @@ class FirestoreService {
     final displayName = (trimmedName != null && trimmedName.isNotEmpty)
         ? trimmedName
         : (matching?.email?.split('@').first ?? 'Seer');
-    await userRef.set({
-      'displayName': displayName,
-      'email': matching?.email ?? '',
-      'role': UserRole.reader.firestoreValue,
-      'inUniverseRole': UserRole.reader.defaultInUniverseTitle,
-      'vanguardBranch': null,
-      'truthPoints': 0,
-      'bookmarkedArtifactIds': const <String>[],
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    await userRef.set(
+      AppUser.newReaderFirestoreMap(
+        displayName: displayName,
+        email: matching?.email ?? '',
+        createdAt: FieldValue.serverTimestamp(),
+      ),
+    );
   }
 
   /// Atomically awards [points] once per unique [claimKey] in `users/{uid}/tp_claims`.
@@ -565,7 +573,9 @@ class FirestoreService {
     final userRef = _db.collection('users').doc(userId);
     final claimRef = userRef.collection('tp_claims').doc(sanitizedKey);
 
+    int? updatedTruthPoints;
     Future<int> runClaimTransaction() => _db.runTransaction((tx) async {
+      updatedTruthPoints = null;
       final claimSnap = await tx.get(claimRef);
       if (claimSnap.exists) return 0;
       final userSnap = await tx.get(userRef);
@@ -575,22 +585,27 @@ class FirestoreService {
 
       final currentTp =
           (userSnap.data()!['truthPoints'] as num?)?.toInt() ?? 0;
+      final nextTp = currentTp + points;
+      updatedTruthPoints = nextTp;
 
       tx.set(claimRef, {
         'points': points,
         'claimedAt': FieldValue.serverTimestamp(),
       });
       tx.update(userRef, {
-        'truthPoints': currentTp + points,
+        'truthPoints': nextTp,
       });
       return points;
     });
 
-    final result = await runClaimTransaction();
+    var result = await runClaimTransaction();
     if (result == _missingUserSentinel) {
       await _ensureUserDocExists(userId);
       final retryResult = await runClaimTransaction();
-      return retryResult < 0 ? 0 : retryResult;
+      result = retryResult < 0 ? 0 : retryResult;
+    }
+    if (result > 0 && updatedTruthPoints != null) {
+      onTruthPointsUpdated?.call(userId, updatedTruthPoints!);
     }
     return result;
   }
@@ -599,8 +614,71 @@ class FirestoreService {
     required String userId,
     required String displayName,
   }) async {
+    final trimmed = displayName.trim();
     await _db.collection('users').doc(userId).update({
-      'displayName': displayName.trim(),
+      'displayName': trimmed,
+    });
+    await _db
+        .collection('hierarchy_roster')
+        .doc(userId)
+        .set({
+          'displayName': trimmed,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true))
+        .catchError((_) {});
+  }
+
+  Stream<List<HierarchyRosterEntry>> watchHierarchyRoster() => _db
+      .collection('hierarchy_roster')
+      .snapshots()
+      .map((snap) {
+        final entries =
+            snap.docs
+                .map((d) => HierarchyRosterEntry.fromMap(d.id, d.data()))
+                .toList()
+              ..sort((a, b) {
+                final byTp = b.truthPoints.compareTo(a.truthPoints);
+                if (byTp != 0) return byTp;
+                return a.displayName.toLowerCase().compareTo(
+                  b.displayName.toLowerCase(),
+                );
+              });
+        return entries;
+      });
+
+  final Set<String> _syncedRosterUidsThisSession = <String>{};
+
+  Future<void> syncHierarchyRoster(AppUser user) async {
+    _syncedRosterUidsThisSession.add(user.uid);
+    await _db
+        .collection('hierarchy_roster')
+        .doc(user.uid)
+        .set(
+          HierarchyRosterEntry.fromAppUser(user).toFirestoreMap(),
+          SetOptions(merge: true),
+        )
+        .catchError((_) {
+          _syncedRosterUidsThisSession.remove(user.uid);
+        });
+  }
+
+  Future<void> backfillHierarchyRoster(List<AppUser> users) async {
+    final pending = users
+        .where((u) => _syncedRosterUidsThisSession.add(u.uid))
+        .toList();
+    if (pending.isEmpty) return;
+    final batch = _db.batch();
+    for (final user in pending) {
+      batch.set(
+        _db.collection('hierarchy_roster').doc(user.uid),
+        HierarchyRosterEntry.fromAppUser(user).toFirestoreMap(),
+        SetOptions(merge: true),
+      );
+    }
+    await batch.commit().catchError((_) {
+      for (final user in pending) {
+        _syncedRosterUidsThisSession.remove(user.uid);
+      }
     });
   }
 
@@ -657,6 +735,20 @@ class FirestoreService {
       'assignedLevel': resolvedLevel,
       'inUniverseRole': safeTitle,
     });
+    final updatedTarget = AppUser(
+      uid: target.uid,
+      displayName: target.displayName,
+      email: target.email,
+      role: nextRole,
+      inUniverseRole: safeTitle,
+      vanguardBranch: target.vanguardBranch,
+      authorBranch: target.authorBranch,
+      truthPoints: target.truthPoints,
+      assignedLevel: resolvedLevel,
+      bookmarkedArtifactIds: target.bookmarkedArtifactIds,
+      createdAt: target.createdAt,
+    );
+    await syncHierarchyRoster(updatedTarget);
   }
 
   Future<void> updateUserBranch({
@@ -664,10 +756,36 @@ class FirestoreService {
     required String branch,
   }) async {
     final trimmed = branch.trim();
-    final field = user.hierarchyLevel >= 3 ? 'authorBranch' : 'vanguardBranch';
-    await _db.collection('users').doc(user.uid).update({
-      field: trimmed,
-      'inUniverseRole': trimmed,
+    final level = user.hierarchyLevel;
+    final allowed = switch (level) {
+      2 => AppUser.level2Branches,
+      3 => AppUser.level3Branches,
+      _ => const <String>[],
+    };
+    if (!allowed.contains(trimmed)) {
+      throw ArgumentError(
+        'Invalid branch "$trimmed" for hierarchy level $level.',
+      );
+    }
+
+    final field = level == 3 ? 'authorBranch' : 'vanguardBranch';
+    final userRef = _db.collection('users').doc(user.uid);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(userRef);
+      final existing = snap.data()?[field] as String?;
+      if (existing != null && allowed.contains(existing)) {
+        throw StateError(
+          'Your Level $level calling has already been sealed as $existing.',
+        );
+      }
+      tx.update(userRef, {
+        field: trimmed,
+        'inUniverseRole': trimmed,
+      });
     });
+    final updatedUser = level == 3
+        ? user.copyWith(authorBranch: trimmed, inUniverseRole: trimmed)
+        : user.copyWith(vanguardBranch: trimmed, inUniverseRole: trimmed);
+    await syncHierarchyRoster(updatedUser);
   }
 }

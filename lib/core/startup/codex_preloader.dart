@@ -32,6 +32,9 @@ abstract final class CodexPreloader {
     final violet = AnomalyClass.cursed.color;
     final isTest = _isTestBinding;
 
+    await CodexAccessibilityPrefs.load(ref);
+    if (!context.mounted) return;
+
     onProgress(0.15, 'Attuning arcane typography...');
     _touchTypography(palette);
     CodexTheme.warmUpAll();

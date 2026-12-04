@@ -171,54 +171,71 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                     label: widget.backLabel,
                                     onTap: () => Navigator.of(context).pop(),
                                   ),
-                                  Row(
-                                    children: [
-                                      CodexIconPillButton(
-                                        label: isBookmarked ? '★' : '☆',
-                                        active: isBookmarked,
-                                        onTap: () async {
-                                          final next = await ref
-                                              .read(vaultProvider.notifier)
-                                              .toggleBookmark(art);
-                                          if (user != null &&
-                                              ref.read(firebaseReadyProvider)) {
-                                            await ref
-                                                .read(firestoreServiceProvider)
-                                                .toggleUserBookmark(
-                                                  userId: user.uid,
-                                                  artifactId: art.id,
-                                                  bookmark: next,
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (user != null) ...[
+                                            CodexTruthPointsBadge(
+                                              truthPoints: user.truthPoints,
+                                            ),
+                                            const SizedBox(width: 6),
+                                          ],
+                                          CodexIconPillButton(
+                                            label: isBookmarked ? '★' : '☆',
+                                            active: isBookmarked,
+                                            onTap: () async {
+                                              final next = await ref
+                                                  .read(vaultProvider.notifier)
+                                                  .toggleBookmark(art);
+                                              if (user != null &&
+                                                  ref.read(
+                                                    firebaseReadyProvider,
+                                                  )) {
+                                                await ref
+                                                    .read(
+                                                      firestoreServiceProvider,
+                                                    )
+                                                    .toggleUserBookmark(
+                                                      userId: user.uid,
+                                                      artifactId: art.id,
+                                                      bookmark: next,
+                                                    );
+                                              }
+                                              if (context.mounted) {
+                                                showCodexToast(
+                                                  context,
+                                                  next
+                                                      ? 'Bookmarked'
+                                                      : 'Removed bookmark',
                                                 );
-                                          }
-                                          if (context.mounted) {
-                                            showCodexToast(
-                                              context,
-                                              next
-                                                  ? 'Bookmarked'
-                                                  : 'Removed bookmark',
-                                            );
-                                          }
-                                        },
+                                              }
+                                            },
+                                          ),
+                                          const SizedBox(width: 6),
+                                          CodexIconPillButton(
+                                            label: '⇩',
+                                            active: isOffline,
+                                            onTap: () async {
+                                              final next = await ref
+                                                  .read(vaultProvider.notifier)
+                                                  .toggleOffline(art);
+                                              if (context.mounted) {
+                                                showCodexToast(
+                                                  context,
+                                                  next
+                                                      ? 'Saved for offline reading'
+                                                      : 'Removed offline copy',
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(width: 6),
-                                      CodexIconPillButton(
-                                        label: '⇩',
-                                        active: isOffline,
-                                        onTap: () async {
-                                          final next = await ref
-                                              .read(vaultProvider.notifier)
-                                              .toggleOffline(art);
-                                          if (context.mounted) {
-                                            showCodexToast(
-                                              context,
-                                              next
-                                                  ? 'Saved for offline reading'
-                                                  : 'Removed offline copy',
-                                            );
-                                          }
-                                        },
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ],
                               ),

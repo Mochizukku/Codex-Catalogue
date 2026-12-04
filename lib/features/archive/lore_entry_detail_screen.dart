@@ -111,6 +111,7 @@ class _LoreEntryDetailScreenState extends ConsumerState<LoreEntryDetailScreen> {
     final readerMode = ref.watch(readerThemeOverrideProvider) ?? globalMode;
     final sceneEnabled = ref.watch(readerBackdropEnabledProvider);
     final fontSize = ref.watch(readerFontSizeProvider);
+    final user = ref.watch(currentUserProvider).valueOrNull;
     final useLiveStream =
         ref.watch(firebaseReadyProvider) && !widget.entry.isSeedEntry;
 
@@ -160,51 +161,62 @@ class _LoreEntryDetailScreenState extends ConsumerState<LoreEntryDetailScreen> {
                                     label: '‹ ${current.division.label}',
                                     onTap: () => Navigator.of(context).pop(),
                                   ),
-                                  Row(
-                                    children: [
-                                      if (current.isOfficialCanon)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
+                                  Flexible(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.end,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        if (user != null)
+                                          CodexTruthPointsBadge(
+                                            truthPoints: user.truthPoints,
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: p.pillSurface,
-                                            borderRadius: BorderRadius.circular(
-                                              6,
+                                        if (current.isOfficialCanon)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
                                             ),
-                                            border: Border.all(color: p.accent),
-                                          ),
-                                          child: Text(
-                                            'Canon',
-                                            style: CodexTypography.badge(
-                                              p.accent,
+                                            decoration: BoxDecoration(
+                                              color: p.pillSurface,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: p.accent,
+                                              ),
                                             ),
-                                          ),
-                                        ),
-                                      if (current.isSeedEntry) ...[
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: p.pillSurface,
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                            border: Border.all(color: p.border),
-                                          ),
-                                          child: Text(
-                                            'Archive Seed',
-                                            style: CodexTypography.badge(
-                                              p.textMuted,
+                                            child: Text(
+                                              'Canon',
+                                              style: CodexTypography.badge(
+                                                p.accent,
+                                              ),
                                             ),
                                           ),
-                                        ),
+                                        if (current.isSeedEntry)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: p.pillSurface,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: p.border,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Archive Seed',
+                                              style: CodexTypography.badge(
+                                                p.textMuted,
+                                              ),
+                                            ),
+                                          ),
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ],
                               ),
