@@ -173,6 +173,10 @@ class ArchiveHubPage extends ConsumerWidget {
                           if (i < divisions.length - 1)
                             const SizedBox(height: 12),
                         ],
+                      if (ref.watch(codexIsWebProvider)) ...[
+                        const SizedBox(height: 14),
+                        const CodexMobileDownloadCard(),
+                      ],
                     ],
                   ),
                 );

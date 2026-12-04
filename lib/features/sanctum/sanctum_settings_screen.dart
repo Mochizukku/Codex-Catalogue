@@ -448,6 +448,10 @@ class _SanctumSettingsScreenState extends ConsumerState<SanctumSettingsScreen> {
                         ],
                       ),
                     ),
+                    if (ref.watch(codexIsWebProvider)) ...[
+                      const SizedBox(height: 14),
+                      const CodexMobileDownloadCard(),
+                    ],
                     if (user != null) ...[
                       const SizedBox(height: 14),
                       CodexSectionCard(

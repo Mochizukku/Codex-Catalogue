@@ -1,7 +1,9 @@
 import 'dart:ui';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/theme/codex_theme.dart';
 import '../core/theme/codex_tokens.dart';
+import '../providers/codex_providers.dart';
 import 'codex_ambient_shell.dart';
 import '../models/artifact.dart';
 import 'codex_page_transition.dart';
@@ -1024,6 +1026,98 @@ class _ToolbarItem extends StatelessWidget {
             active: active,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Triggers browser download of the latest signed Android APK when running on web.
+void launchCodexMobileApkDownload(BuildContext context, WidgetRef ref) {
+  final started = ref.read(codexApkDownloaderProvider)();
+  showCodexToast(
+    context,
+    started
+        ? 'Downloading Codex Catalogue Mobile APK…'
+        : 'APK download is available from GitHub Releases.',
+  );
+}
+
+/// Web-only Dashboard card promoting direct Android APK installation.
+class CodexMobileDownloadCard extends ConsumerWidget {
+  const CodexMobileDownloadCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(codexIsWebProvider)) {
+      return const SizedBox.shrink();
+    }
+    final p = context.codex;
+    return CodexSectionCard(
+      padding: const EdgeInsets.all(15),
+      showGlow: false,
+      borderColor: p.accent.withValues(alpha: 0.38),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final isNarrow = box.maxWidth < 460;
+          final info = Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+                ),
+                child: Icon(
+                  Icons.download_for_offline_outlined,
+                  size: 19,
+                  color: p.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mobile Version (Android APK)',
+                      style: CodexTypography.button(p.textPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Install the standalone Android app for offline Vault reading.',
+                      style: CodexTypography.metadata(p.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final cta = CodexIconPillButton(
+            label: '⇩ Download Mobile Version',
+            active: true,
+            onTap: () => launchCodexMobileApkDownload(context, ref),
+          );
+
+          if (isNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                const SizedBox(height: 10),
+                Align(alignment: Alignment.centerRight, child: cta),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: info),
+              const SizedBox(width: 12),
+              cta,
+            ],
+          );
+        },
       ),
     );
   }
